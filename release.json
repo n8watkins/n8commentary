@@ -1,0 +1,16 @@
+{
+  "desktopVersion": "0.5.0",
+  "extensionVersion": "0.5.0",
+  "protocolVersion": 2,
+  "minimumNodeMajor": 22,
+  "distribution": "private",
+  "files": [
+    "host.cjs", "service.cjs", "controller.cjs", "config.cjs", "protocol.cjs", "obs.cjs", "check-setup.cjs",
+    "n8commentary.ps1", "supervisor.cs", "launcher.cs", "install.ps1", "uninstall.ps1",
+    "package.ps1", "packaging.ps1", "release.json", "README.md", "modular.json",
+    "start-n8commentary.bat", "config/settings.example.json", "config/n8commentary.ico",
+    "chrome-extension/manifest.json", "chrome-extension/background.js", "chrome-extension/player.js",
+    "chrome-extension/popup.html", "chrome-extension/popup.js", "chrome-extension/popup.css",
+    "chrome-extension/icons/n8.png"
+  ]
+}

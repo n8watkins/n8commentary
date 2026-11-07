@@ -1,0 +1,10 @@
+runtime/
+logs/
+config/settings.json
+config/install-location.json
+.install-*.json*
+*.pem
+*.key
+*.pfx
+dist/
+staging/

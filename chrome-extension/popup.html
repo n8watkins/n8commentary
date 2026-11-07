@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>N8 Commentary</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><img src="icons/n8.png" width="28" height="28" alt=""><h1>N8 Commentary</h1><span id="version"></span></header>
+  <main>
+    <div class="connection-card"><div class="status-line"><span id="state-dot" class="dot"></span><span id="connection-title">Checking…</span><span id="obs-status">Checking OBS</span></div>
+    <p id="connection-help">Checking the desktop connection.</p>
+    <div class="scene-line"><span>Current scene</span><strong id="scene-status">Checking…</strong></div></div>
+    <section aria-label="Selected video">
+      <div class="section-label"><span>CUED VIDEO</span><span id="playback">Not cued</span></div>
+      <p id="video-title">Choose a YouTube video.</p>
+      <div class="selection-controls"><button id="play-toggle" class="primary" type="button" disabled><svg id="play-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3 L13 8 L5 13 Z"/></svg><span id="play-label">Play video</span></button><button id="select" type="button" data-action="cue" disabled>Cue video · F7</button></div>
+
+    </section>
+    <p id="error" role="alert" hidden></p>
+    <footer><span class="control-hint">F7 cue · F8 watch/react</span><details><summary>Settings</summary><div class="settings-body"><p>F7 pauses the foreground YouTube video and switches OBS to reacting. The next F8 switches to watching, then plays. Later F8 presses alternate watch/react and preserve manual pauses.</p><p>Opening this popup never selects or pauses a video. Navigation or autoplay requires a fresh cue. Play/Pause affects YouTube only.</p><div class="settings-controls"><button id="go-video" data-action="goToVideo" type="button" disabled>Go to video</button><button id="reconnect" data-action="reconnect" type="button">Reconnect</button><button id="scene-toggle" data-action="toggle" type="button" disabled>Watch / React · F8</button><button id="arm-toggle" type="button" disabled>Disable F8</button></div><p>Check OBS preview before recording: scene connection does not verify which tab OBS captures.</p></div></details></footer>
+    <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
