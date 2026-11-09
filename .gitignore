@@ -2,7 +2,8 @@ runtime/
 logs/
 config/settings.json
 config/install-location.json
-.install-*.json*
+config/settings.from-old-install.json
+native/
 *.pem
 *.key
 *.pfx

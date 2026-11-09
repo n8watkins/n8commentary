@@ -226,6 +226,7 @@ public class N8CommentaryWindow : Form {
 
     private void SetManaged(bool managed) {
         if (tray != null) { tray.Visible = !managed; }
+        SendControl("{\"type\":\"control\",\"action\":\"mode\",\"managed\":" + (managed ? "true" : "false") + "}");
     }
 
     private static void OpenInNotepad(string file) {

@@ -11,7 +11,7 @@ internal static class Launcher
         var paths = File.ReadAllLines(Path.Combine(folder, "launcher.txt"));
         if (paths.Length != 3 || !File.Exists(paths[0]) || !File.Exists(paths[1]) || !Directory.Exists(paths[2]))
         {
-            Console.Error.WriteLine("Commentary installation is incomplete. Run install.ps1 -Repair from the current installation.");
+            Console.Error.WriteLine("Commentary is not set up for Chrome here. Run install.ps1 in the n8commentary folder.");
             return 1;
         }
         var start = new ProcessStartInfo(paths[0], "\"" + paths[1] + "\"")

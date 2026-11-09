@@ -80,6 +80,8 @@ const supervisorToken = randomBytes(32).toString("hex");
 const browserToken = randomBytes(32).toString("hex");
 let browser = null;
 let supervisor = null;
+// Started (or adopted) by N8 Tray with -NoTray: N8 Tray may force-stop it.
+let managed = process.env.N8_COMMENTARY_MANAGED === "1";
 let shuttingDown = false;
 const pending = new Map();
 const clients = new Set();
@@ -126,7 +128,7 @@ let lastPublished = "";
 let current = null;
 function publish(snapshot, extra = {}) {
   if (shuttingDown && extra.state !== "stopped") return;
-  const state = { schemaVersion: 2, protocolVersion, version, pid: parentPid, controllerPid: process.pid, instanceId, ...snapshot, ...extra };
+  const state = { schemaVersion: 2, protocolVersion, version, pid: parentPid, controllerPid: process.pid, instanceId, managed, ...snapshot, ...extra };
   // Only a real change is written and pushed; nothing is rewritten on a timer.
   const key = JSON.stringify(state);
   if (key === lastPublished) return;
@@ -212,6 +214,7 @@ function control(message) {
   else if (action === "cueHotkey") controller.setCueHotkey(message.ready, message.error);
   else if (action === "disarm") { cancelPlayers(); controller.disarm("disabled"); }
   else if (action === "stop") shutdown(message.reason || "requested");
+  else if (action === "mode") { managed = message.managed === true; controller.update(); }
 }
 
 function fromBrowser(message) {

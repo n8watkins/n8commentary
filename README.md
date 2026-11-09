@@ -1,153 +1,136 @@
 # N8 Commentary
 
-Desktop **0.7.0**, Chrome extension **0.7.0**, wire protocol **2**. Private development release.
-The compatibility and package allowlist are in `release.json`. Keep desktop and extension
-versions compatible; an incompatible protocol must report an error rather than claim readiness.
+Desktop **0.8.0**, Chrome extension **0.8.0**, wire protocol **2**.
+`release.json` holds the versions, the pinned extension ID and the file list of a tester ZIP.
+An extension and desktop on different protocols report an error instead of claiming to be ready.
 
-## Commentary workflow
+## How you use it
 
-Start Commentary from N8 Tray, or use `start-n8commentary.bat` for its own tray icon.
-Commentary starts OBS if needed (minimized, so its window is one click away; the panel's **Open OBS** brings it forward); it never starts recording or streaming. 
-The Chrome extension connects by itself when Chrome starts and stays connected: while Commentary is stopped its native host waits, and it attaches as soon as Commentary starts, so F7 works without opening the popup.
+Start Commentary from N8 Tray, or run `start-n8commentary.bat` for its own tray icon.
+Commentary starts OBS if needed, minimized so its window is one click away (the tray panel's **Open OBS** brings it forward); it never starts recording or streaming.
+The Chrome extension connects by itself when Chrome starts and stays connected.
+While Commentary is stopped, its native host waits and attaches as soon as Commentary starts, so F7 works without opening the popup.
 The popup is a status view; opening it never selects, pauses or cues a video.
 
-- **F7: cue the current YouTube video.** Validate the current video, pause it, enter the
-  configured reacting scene, and establish the cue. Do not press it while browsing an
-  unrelated foreground application; the extension must identify a focused YouTube video.
-- **F8: watch/react.** From a fresh cue, enter watching, wait for the transition, then play.
-  Next press pauses before switching to reacting. Later watch/react cycles preserve manual
-  pause intent rather than resuming a video the user had already paused.
-- Switching to another application does not replace the cue. Navigation/autoplay that changes
-  the selected video's identity invalidates it. Cue the new video deliberately with F7.
-- Play/Pause in the popup controls YouTube only. Reconnect repairs the desktop connection; it
-  must not silently choose another video, resume playback, or change the OBS scene.
-- Closing OBS stops Commentary. Stopping Commentary leaves OBS open and does not resume video.
-- A WebSocket outage is different from an OBS process exit: show the connection failure and
-  recover the connection without treating an unverified player as ready.
+- **F7 cues the YouTube video in the focused Chrome tab.**
+  It checks the video, pauses it, switches OBS to the reacting scene and remembers the video.
+  Chrome must be in front with a YouTube video; F7 elsewhere only shows a notice.
+- **F8 switches between watching and reacting.**
+  After a fresh cue it switches OBS to watching, waits for the transition, then plays.
+  The next press pauses before switching to reacting.
+  Later presses keep a pause you made yourself instead of resuming the video.
+- Switching to another app keeps the cue.
+  Navigating or autoplaying to another video in the cued tab drops it; press F7 on the new video.
+- The popup's Play and Pause control YouTube only.
+  **Reconnect** checks the desktop connection; it never picks another video, resumes playback or changes the OBS scene.
+- Closing OBS stops Commentary.
+  Stopping Commentary leaves OBS open and does not resume the video.
+- An outage of OBS's WebSocket server is not an OBS exit: F8 is released, the cue is kept, and both come back when the connection does.
 
-F7 also means caret browsing in Chrome when Commentary is not owning that global shortcut.
-Shortcut registration conflicts are surfaced rather than silently falling back to another key.
+While Commentary owns F7, Chrome's caret browsing key does not reach Chrome.
+If another app already owns F7 or F8, Commentary says so instead of quietly using another key.
 
 ## How it stays responsive
 
-- The controller keeps one OBS WebSocket connection open for its whole life, subscribed to scene, scene collection, transition and exit events, and reconnects with backoff (0.5 s doubling to 10 s) when OBS's server goes away.
-  A WebSocket outage releases F8 but keeps the cue, which is checked again when the connection is back.
+- The controller keeps one OBS WebSocket connection open for its whole life, subscribed to scene, scene collection, transition and exit events.
+  It reconnects with backoff (0.5 s doubling to 10 s) when OBS's server goes away.
 - F7 and F8 are handled the moment Windows delivers them: the supervisor sends each press to the controller at once on one persistent, authenticated pipe connection, and the controller pushes every status change back on it.
-- A press during a scene transition is queued (one press) and runs when the transition finishes; the popup and tray say so. A press that cannot act says why.
+- A press during a scene transition is queued (one press) and runs when the transition finishes; the popup and the tray say so.
+  A press that cannot act says why.
 - OBS and the controller are watched by their exit events; nothing is polled while Commentary runs.
-- `runtime\state.json` is written only when the status changes, and a failed write (another process holding the file) is retried instead of stopping the controller.
-  Controller crashes and anything it prints to stderr land in `logs\controller.log` and `logs\n8commentary.log`.
+- `runtime\state.json` is written only when the status changes, and a write blocked by another process is retried instead of stopping the controller.
+- Controller crashes and anything it prints to stderr land in `logs\controller.log` and `logs\n8commentary.log`.
 
 ## Settings and OBS capture
 
-`config/settings.json` is local and ignored by Git. First start copies `config/settings.example.json`.
-Restart Commentary after changing its settings.
+`config\settings.json` is local and ignored by Git; the first start copies `config\settings.example.json`.
+N8 Tray's **Open Settings** opens this file.
+Restart Commentary after changing it.
 
 | Setting | Meaning |
 | --- | --- |
-| `obsExecutable` | Full OBS executable path |
-| `sceneCollection` | Required scene collection |
-| `watchingScene` | Scene displaying the chosen video |
-| `reactingScene` | Commentary scene |
-| `obsStartupTimeoutSeconds` | Time for the OBS process to appear |
+| `obsExecutable` | Full path of `obs64.exe` |
+| `sceneCollection` | The OBS scene collection Commentary needs |
+| `watchingScene` | The scene that shows the video |
+| `reactingScene` | The commentary scene |
+| `obsStartupTimeoutSeconds` | How long OBS may take to appear after Commentary starts it |
 
-The default names preserve Civic Skeptic, watching, and reacting. OBS WebSocket port/password
-are read locally from OBS's configuration and never included in the extension or release package.
-OBS owns grayscale footage, overlays, microphone routing, recording, and streaming.
+The defaults are the Civic Skeptic collection with the `watching` and `reacting` scenes.
+The OBS WebSocket port and password are read from OBS's own settings when Commentary connects; they are never logged, sent to the extension or packaged.
+OBS owns grayscale footage, overlays, microphone routing, recording and streaming.
 
-**Scene names alone cannot establish capture correctness.** Configure the watching scene's
-window/display capture to show the intended Chrome window. Before a real session, make a short
-test recording: cue a recognizable video, watch, react, return, and verify picture, audio,
-microphone, and transition order. Commentary does not automatically rebind OBS capture sources
-to arbitrary Chrome tabs. Selecting a different window requires checking the capture arrangement.
+**Scene names alone do not prove the capture is right.**
+Set the watching scene's window or display capture to the Chrome window you use.
+Before a real session, make a short test recording: cue a recognizable video, watch, react, return, and check picture, audio, microphone and transition order.
+Commentary does not rebind OBS capture sources to Chrome tabs; a different window needs a new capture arrangement.
 
-Run `node check-setup.cjs` for a read-only report of scene sources and recording/streaming
-state. It does not print the OBS password or claim that the captured pixels/audio are correct.
+`node check-setup.cjs` prints a read-only report of the scene sources and whether OBS is recording or streaming.
+It does not print the OBS password, and it cannot tell whether the captured pixels and audio are right.
 
-## Install, repair, rollback and remove
+## Install, update and remove
 
-Node.js 22 or later is required. Load `chrome-extension/` as an unpacked extension, then run in Windows PowerShell:
+Commentary runs from this folder.
+N8 Tray starts this folder's `n8commentary.ps1`, its settings are this folder's `config\settings.json`, and Chrome's native messaging host runs this folder's `host.cjs`.
+Editing a file here takes effect at the next start; there is no separate installed copy.
+
+Node.js 22 or later is required.
+Load `chrome-extension\` as an unpacked extension in `chrome://extensions`, then run in your own Windows PowerShell:
 
 ```powershell
 .\install.ps1
 ```
 
-The manifest's `key` pins the extension ID to `ggmcpgmebandljdfobaooadpmmeodnpp` (also in `release.json`), wherever the folder is loaded from, so `-ExtensionId` is only needed for a differently keyed build.
+It compiles `native\native-launcher.exe`, writes `native\native-host.json` and points one per-user registry value (`HKCU\Software\Google\Chrome\NativeMessagingHosts\com.n8tray.commentary`) at it.
+Nothing is elevated, and nothing outside this folder and that value is written.
+Run it again after moving the folder or updating Node; a launcher Chrome is using is moved aside and replaced.
+
+The manifest's `key` pins the extension ID to `ggmcpgmebandljdfobaooadpmmeodnpp` wherever the folder is loaded from, so `-ExtensionId` is only needed for a build with a different key.
 The matching private key is not in the repository; it is only needed to pack a `.crx`.
 
-The installer stages a complete allowlisted payload, compiles the native launcher, then changes
-the per-user Chrome registration. Installed adapters run from unique version directories under
-`%LOCALAPPDATA%\N8Commentary\versions`, not directly from mutable repository host code.
-The previous payload/manifest is retained. A failed activation restores the old registration.
-The source checkout and local settings are never deleted by installation.
+Commentary 0.5.0 ran from versioned copies under `%LOCALAPPDATA%\N8Commentary`.
+`install.ps1` retires that copy: settings edited there are kept (copied here, or saved as `config\settings.from-old-install.json` when this folder already has different ones), and the folder goes to the Recycle Bin once nothing runs from it.
 
-The adapter's `launcher.txt` specifies the Node executable, installed host, and **ControllerRoot**.
-By default the controller runs from that same stable installed payload. The launcher passes
-its location as `N8_COMMENTARY_CONTROLLER_ROOT`. N8 Tray discovers it through the ignored
-`config/install-location.json` mirror; desktop tools can read the canonical
-`%LOCALAPPDATA%\N8Commentary\install-state.json`. Local settings migrate separately from a
-previous installation or the source checkout and never become part of a ZIP release.
-Developers can explicitly use `-DevelopmentRoot <checkout-directory>` to link an adapter to
-a development controller. Do not run competing copies in the same Windows session.
-
-Ordinary installed runtime no longer depends on the checkout's location. After moving a
-development controller, or to repair/update an installed payload, run from the current source:
+To remove the Chrome registration and the launcher:
 
 ```powershell
-.\install.ps1 -Repair
-# Supply -ExtensionId again when there is no prior installation receipt.
-.\uninstall.ps1 -Rollback
 .\uninstall.ps1
-# Optional: close Commentary/native Chrome connection first, then remove installed payloads:
-.\uninstall.ps1 -RemoveFiles
 ```
 
-Rollback restores the previous native-host registration and recorded installed controller
-location, not extension source files. Restore compatible desktop and extension versions together.
-Uninstall unregisters only this
-installation's host; it does not remove Chrome's extension, OBS, or the source checkout.
-
-Install/uninstall use hidden desktop workers so regular Chrome sees the files outside an MSIX
-caller's virtualized LocalAppData. To receive synchronous uninstall errors, run
-`uninstall.ps1 -DesktopWorker` in a regular PowerShell window. Stage/compile-only verification
-does not install or touch Chrome registration:
-
-```powershell
-.\install.ps1 -ExtensionId <ID> -StageOnly <new-empty-destination>
-```
+It leaves this folder's code and settings, OBS and the Chrome extension alone.
 
 ## Local security boundary
 
-The native host adapter and supervisor use separate session capabilities and protocol negotiation.
-Capabilities stay on the desktop; they are not sent to extension UI code, embedded in source,
-or printed to logs. Runtime files, selected video titles/IDs, and local settings are not release
-files. A same-user process with full access to local files remains within the user's trust
-boundary; a private extension is not a sandbox for hostile local software.
+The native host and the supervisor each get their own 256-bit session token from `runtime\endpoint.json`, whose folder only you and SYSTEM can read.
+The tokens stay on the desktop: they are never sent to the extension, written into source or logged.
+The extension can only talk to YouTube tabs and this native host.
+The controller listens on a named pipe, not a network port; OBS is reached on `127.0.0.1`.
+While a video is cued, its title and ID are in `runtime\state.json` for N8 Tray; they are cleared when Commentary stops.
+A process running as you with full access to your files is inside your trust boundary; an unpacked extension is not a sandbox against it.
 
-`n8commentary.ps1` owns shortcut registration and its Node child. `service.cjs` owns cue state,
-playback intent, and OBS operations; `host.cjs` is a native-message adapter. N8 Hotkeys and the
-retired Clips module are not dependencies. N8 Tray is a lifecycle/status client.
+`n8commentary.ps1` and `supervisor.cs` own the hotkeys and start the Node controller.
+`service.cjs` owns the cue, playback intent and OBS operations; `host.cjs` only relays between Chrome and the controller.
+N8 Hotkeys is not a dependency, and N8 Tray only starts, stops and shows Commentary.
 
-## Private packaging and verification
+## Tester ZIP and checks
 
 ```powershell
-.\package.ps1 -OutputPath <new-private-archive.zip>
+.\package.ps1 -OutputPath <new-archive.zip>
 ```
 
-Packaging uses `release.json`'s explicit file allowlist. It excludes runtime, logs, local settings,
-credentials, tests, and signing material. Packaging does not publish or upload anything. Keep
-the repository private. For invited Chrome Web Store testers, use **Private**, not **Unlisted**.
-Recipients can inspect installed JavaScript; credentials must remain outside it. Decide an
-appropriate license before distributing beyond the agreed private test group.
+The ZIP holds exactly the files listed in `release.json`: no runtime data, logs, local settings, keys or tests.
+A tester unzips it, loads its `chrome-extension\` folder and runs its `install.ps1`, so it runs from wherever it was unzipped, like this checkout.
+Nothing is uploaded or published; "private" here only means not published.
 
-Run the root `tools/ci.ps1` for PowerShell parsing/lint/tests, JavaScript tests, and launcher
-compilation. Native service tests use a stub OBS server and do not operate the user's recording.
-Normal-profile extension loading, physical F7/F8, real OBS lifecycle, capture correctness, and
-appearance at the user's scaling still require acceptance checks. Automated success is not a
-claim that the exact production Chrome/OBS session was exercised.
+The repository's `tools\ci.ps1` runs the PowerShell parse, lint and Pester tests, the JavaScript tests and the launcher compilation.
+The controller tests use a stub OBS and never touch a real recording.
+Loading the extension in your normal Chrome profile, pressing the real F7 and F8, the real OBS lifecycle, capture correctness and the look at your display scaling still need a hands-on check.
 
 ## Changelog
 
+- 0.8.0 (2026-11-09): One root.
+  Commentary runs from this folder (N8 Tray starts it here, settings live here, and Chrome's host runs this folder's `host.cjs`); the versioned payloads under `%LOCALAPPDATA%\N8Commentary`, the installation receipt, rollback, the install-location pointer and the hidden WMI "desktop worker" are gone.
+  `install.ps1` and `uninstall.ps1` run directly and synchronously in your own PowerShell, and `install.ps1` retires the old installed copy (keeping its settings).
+  N8 Tray finds a running Commentary by its mutex, whatever folder it runs from, and force-stops one it manages when it does not stop within 12 s.
 - 0.7.0 (2026-11-09): The extension connects when Chrome starts, when it is installed or reloaded, and when its worker starts, and reconnects with backoff (1 s doubling to 60 s, plus a one-minute alarm).
   The native host waits while Commentary is stopped and attaches when it starts, instead of exiting.
   The popup is a pushed status view laid out as Status, Cued video and Session, with a label for every operation, errors cleared by the next successful action, notices for queued presses, and the system light or dark theme.
