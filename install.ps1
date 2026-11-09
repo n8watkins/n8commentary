@@ -7,9 +7,11 @@
 #
 #   .\install.ps1                 # the pinned extension ID from release.json
 #   .\install.ps1 -ExtensionId X  # a differently keyed build
-#   .\install.ps1 -NoRegister     # build native\ only (tests); no registry change
+#   .\install.ps1 -NoRegister     # build native\ and the manifest only (tests); no registry change
 #
-# Writes only native\ in this folder and one HKCU registry value. It also
+# Writes native\ in this folder, one HKCU registry value and N8 Tray's
+# manifest (%LOCALAPPDATA%\N8Tray\modules\n8commentary.json, or the folder
+# in N8TRAY_MODULES_DIR), so N8 Tray shows Commentary. It also
 # retires the old installed copy (%LOCALAPPDATA%\N8Commentary from 0.5.0):
 # its settings are kept, and the folder goes to the Recycle Bin.
 param(
@@ -46,6 +48,8 @@ foreach ($old in @(Get-ChildItem -LiteralPath $native -Filter 'native-launcher.o
 $manifestPath = Join-Path $native 'native-host.json'
 $manifest = [ordered]@{ name = 'com.n8tray.commentary'; description = 'N8 Commentary native host'; path = $launcher; type = 'stdio'; allowed_origins = @("chrome-extension://$ExtensionId/") }
 [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json))
+$trayManifest = Install-CommentaryManifest -Root $root -Version ([string]$release.desktopVersion)
+Write-Output "N8 Tray manifest written: $trayManifest"
 if ($NoRegister) {
     Write-Output "Built $launcher and $manifestPath (not registered)."
     return

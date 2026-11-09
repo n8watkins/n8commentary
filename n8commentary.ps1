@@ -1,12 +1,19 @@
 ﻿# N8 Commentary desktop supervisor
-# Version: 0.9.0
+# Version: 0.10.0
 #
 # Starts OBS if needed (minimized, never recording or streaming), protects
 # runtime\, starts the Node controller (service.cjs) and hands the rest to
 # the compiled N8CommentaryWindow (supervisor.cs): F7/F8, the controller
 # link, OBS and controller exit, the stop and mode requests from N8 Tray,
-# and the standalone tray icon. Nothing is polled while it runs.
-param([switch]$NoTray)
+# and the standalone tray icon. For N8 Tray (contract v2, contract.cs) it
+# writes its status file and follows the host lease, every 5 s.
+#
+#   n8commentary.ps1            start (the tray icon shows unless N8 Tray hosts it)
+#   n8commentary.ps1 -NoTray    start managed by N8 Tray, without the icon
+#   n8commentary.ps1 -Stop      ask the running Commentary to stop; exit 0 once it has
+#   n8commentary.ps1 -Restart   stop, then start again (keeps -NoTray when given)
+#   n8commentary.ps1 -OpenObs   bring OBS's window forward; exit 1 when there is none
+param([switch]$NoTray, [switch]$Stop, [switch]$Restart, [switch]$OpenObs)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -16,6 +23,7 @@ $runtime = Join-Path $root 'runtime'
 $logDirectory = Join-Path $root 'logs'
 $null = New-Item -ItemType Directory -Force -Path $runtime, $logDirectory
 $statePath = Join-Path $runtime 'state.json'
+$commentaryVersion = '0.10.0'
 $logPath = Join-Path $logDirectory 'n8commentary.log'
 
 function Write-CommentaryLog {
@@ -45,6 +53,79 @@ function Protect-CommentaryRuntime {
     [IO.Directory]::SetAccessControl($Path, $acl)
 }
 
+function Test-CommentaryRunning {
+    $existing = $null
+    if ([System.Threading.Mutex]::TryOpenExisting('Local\N8Commentary', [ref]$existing)) { $existing.Dispose(); return $true }
+    return $false
+}
+
+# Graceful only: the supervisor stops its controller and publishes why, and
+# leaves OBS open. Exit code 0 once it has stopped (or was not running).
+function Stop-RunningCommentary {
+    param([int]$GraceSeconds = 11)
+    if (-not (Test-CommentaryRunning)) { return $true }
+    $request = $null
+    if (-not [System.Threading.EventWaitHandle]::TryOpenExisting('Local\N8Commentary_StopRequest', [ref]$request)) { return $false }
+    try { [void]$request.Set() } finally { $request.Dispose() }
+    $deadline = (Get-Date).AddSeconds($GraceSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Test-CommentaryRunning)) { return $true }
+        Start-Sleep -Milliseconds 200
+    }
+    return $false
+}
+
+if ($OpenObs) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class N8CommentaryObsWindow {
+    private delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr data);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    // OBS's main window (unowned, title "OBS ..."), restored even from OBS's own tray.
+    public static bool Restore() {
+        HashSet<uint> pids = new HashSet<uint>();
+        foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("obs64")) { pids.Add((uint)p.Id); p.Dispose(); }
+        IntPtr found = IntPtr.Zero;
+        if (pids.Count == 0) { return false; }
+        EnumWindows(delegate(IntPtr hwnd, IntPtr data) {
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (!pids.Contains(pid) || GetWindow(hwnd, 4) != IntPtr.Zero) { return true; }
+            StringBuilder title = new StringBuilder(256);
+            GetWindowText(hwnd, title, title.Capacity);
+            if (title.ToString().StartsWith("OBS ", StringComparison.Ordinal)) { found = hwnd; return false; }
+            return true;
+        }, IntPtr.Zero);
+        if (found == IntPtr.Zero) { return false; }
+        ShowWindow(found, 9);
+        SetForegroundWindow(found);
+        return true;
+    }
+}
+'@
+    if ([N8CommentaryObsWindow]::Restore()) { exit 0 }
+    Write-CommentaryLog 'Open OBS: no OBS window found.'
+    exit 1
+}
+if ($Stop -or $Restart) {
+    if (-not (Stop-RunningCommentary)) {
+        Write-CommentaryLog 'Stop requested, but Commentary did not stop within 11 s.'
+        exit 1
+    }
+    if ($Stop) { exit 0 }
+    $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"' + $(if ($NoTray) { ' -NoTray' } else { '' })
+    Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -WindowStyle Hidden
+    exit 0
+}
+
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\N8Commentary', [ref]$created)
 if (-not $created) {
@@ -64,7 +145,7 @@ try {
     if (-not ($config.PSObject.Properties.Name -contains 'obsStartupTimeoutSeconds') -or [int]$config.obsStartupTimeoutSeconds -lt 1 -or [int]$config.obsStartupTimeoutSeconds -gt 120) { throw 'Set obsStartupTimeoutSeconds between 1 and 120 in Commentary settings.' }
     $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     if ((& $node --version) -notmatch '^v(?<major>\d+)\.' -or [int]$Matches.major -lt 22) { throw 'N8 Commentary requires Node.js 22 or later.' }
-    Add-Type -Path (Join-Path $root 'supervisor.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Web.Extensions
+    Add-Type -Path (Join-Path $root 'supervisor.cs'), (Join-Path $root 'contract.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Web.Extensions
     [N8CommentaryWindow]::LogPath = $logPath
     $stopEvent = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset, 'Local\N8Commentary_StopRequest')
     $managedEvent = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::AutoReset, 'Local\N8Commentary_ManagedMode')
@@ -106,8 +187,12 @@ try {
     $form.RuntimePath = $runtime
     $form.ConfigPath = $configPath
     $form.IconPath = Join-Path $root 'config\n8commentary.ico'
+    $form.Version = $commentaryVersion
     $null = $form.Handle
-    $form.CreateTrayIcon(-not $NoTray)
+    # The lease is read before the icon is created, so a hosted Commentary
+    # never flashes its icon.
+    $form.StartContract([N8Contract]::RunDirectory(), $root)
+    $form.CreateTrayIcon([bool]$NoTray)
     $form.WatchEvents($stopEvent, $managedEvent, $standaloneEvent)
     $form.AttachController($child)
     $form.WatchObs([int]$config.obsStartupTimeoutSeconds)
@@ -137,7 +222,7 @@ try {
             if ([int]$saved.pid -eq $PID) { $terminal = $saved }
         }
         if (-not $terminal) {
-            $terminal = [PSCustomObject]@{ schemaVersion = 2; version = '0.9.0'; pid = $PID; controllerPid = 0; state = 'stopped'; phase = 'stopped'; message = ''; text = ''; error = ''; armed = $false; hotkeyWanted = $false; hotkeyReady = $false; obsConnected = $false; browserConnected = $false; updatedAt = ''; stopReason = '' }
+            $terminal = [PSCustomObject]@{ schemaVersion = 2; version = $commentaryVersion; pid = $PID; controllerPid = 0; state = 'stopped'; phase = 'stopped'; message = ''; text = ''; error = ''; armed = $false; hotkeyWanted = $false; hotkeyReady = $false; obsConnected = $false; browserConnected = $false; updatedAt = ''; stopReason = '' }
         }
         $terminal.state = 'stopped'; $terminal.phase = 'stopped'
         $terminal.armed = $false; $terminal.hotkeyWanted = $false; $terminal.hotkeyReady = $false

@@ -79,6 +79,8 @@ const pipeName = getPipeName() + "-" + randomBytes(12).toString("hex");
 const supervisorToken = randomBytes(32).toString("hex");
 const browserToken = randomBytes(32).toString("hex");
 let browser = null;
+// The native host's pid (Chrome starts it), so N8 Tray can say what it uses.
+let hostPid = 0;
 let supervisor = null;
 // Started (or adopted) by N8 Tray with -NoTray: N8 Tray may force-stop it.
 let managed = process.env.N8_COMMENTARY_MANAGED === "1";
@@ -128,7 +130,7 @@ let lastPublished = "";
 let current = null;
 function publish(snapshot, extra = {}) {
   if (shuttingDown && extra.state !== "stopped") return;
-  const state = { schemaVersion: 2, protocolVersion, version, pid: parentPid, controllerPid: process.pid, instanceId, managed, ...snapshot, ...extra };
+  const state = { schemaVersion: 2, protocolVersion, version, pid: parentPid, controllerPid: process.pid, hostPid, instanceId, managed, ...snapshot, ...extra };
   // Only a real change is written and pushed; nothing is rewritten on a timer.
   const key = JSON.stringify(state);
   if (key === lastPublished) return;
@@ -246,7 +248,7 @@ const server = net.createServer(socket => {
   socket.on("error", () => {});
   socket.on("close", () => {
     clients.delete(socket);
-    if (browser === socket) { browser = null; cancelPlayers(); controller.detach(); }
+    if (browser === socket) { browser = null; hostPid = 0; cancelPlayers(); controller.detach(); }
     if (supervisor === socket) { supervisor = null; log("Supervisor link closed"); }
   });
   socket.on("data", lineDecoder(message => {
@@ -260,6 +262,7 @@ const server = net.createServer(socket => {
       if (!authorized(message, browserToken)) { refuse(socket, "Native adapter authentication or protocol mismatch. Repair Commentary."); return; }
       if (browser) { refuse(socket, "Another Chrome connection is already using Commentary. Close the other browser or restart Commentary."); return; }
       browser = socket;
+      hostPid = Number.isInteger(message.pid) && message.pid > 0 ? message.pid : 0;
       socket.setTimeout(0);
       controller.attach();
       write(socket, { type: "ready", protocolVersion, version });

@@ -5,7 +5,10 @@
 // authenticated pipe connection, never on a timer. The controller pushes
 // every status change back on the same connection; registration follows
 // it. OBS and the controller are watched with Process.Exited, the stop and
-// mode requests with registered waits, so nothing is polled while it runs.
+// mode requests with registered waits. One 5 s timer serves N8 Tray's
+// contract: it refreshes the status file (with the resources of every process
+// Commentary owns) and reads the host lease, which decides whether the
+// standalone tray icon shows.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -124,6 +127,20 @@ public class N8CommentaryWindow : Form {
     private readonly List<RegisteredWaitHandle> waits = new List<RegisteredWaitHandle>();
     private System.Windows.Forms.Timer obsStartTimer;
 
+    // ---- N8 Tray contract v2 (contract.cs) ----
+    public const string ContractId = "n8commentary";
+    public string Version = "";
+    private bool managed;
+    private string leaseState = N8Lease.Own;
+    private N8Lease lease;
+    private N8ProcessSampler sampler;
+    private string statusPath;
+    private string lastContractState = "";
+    private System.Windows.Forms.Timer contractTimer;
+    private DateTime startedUtc = DateTime.UtcNow;
+    public string LeaseState { get { return leaseState; } }
+    public bool IconVisible { get { return tray != null && tray.Visible; } }
+
     public N8CommentaryWindow() {
         ShowInTaskbar = false;
         FormBorderStyle = FormBorderStyle.None;
@@ -210,6 +227,7 @@ public class N8CommentaryWindow : Form {
             if (stopping) { return; }
             stopping = true;
             StopReason = reason;
+            WriteContractStatus();
             Close();
         });
     }
@@ -235,6 +253,7 @@ public class N8CommentaryWindow : Form {
         foreach (RegisteredWaitHandle wait in waits) { wait.Unregister(null); }
         waits.Clear();
         if (obsStartTimer != null) { obsStartTimer.Dispose(); }
+        if (contractTimer != null) { contractTimer.Dispose(); contractTimer = null; }
         if (foregroundHook != IntPtr.Zero) { UnhookWinEvent(foregroundHook); foregroundHook = IntPtr.Zero; }
         ReleaseKeys();
         // The controller publishes the final status with this reason.
@@ -252,7 +271,11 @@ public class N8CommentaryWindow : Form {
     }
 
     // ---- standalone tray icon ----
-    public void CreateTrayIcon(bool visible) {
+    // Shown only when Commentary runs on its own: not with -NoTray, not while
+    // N8 Tray's mode event says it manages Commentary, and not while the host
+    // lease lists Commentary (or, at start, while a host may still be coming).
+    public void CreateTrayIcon(bool managedAtStart) {
+        managed = managedAtStart;
         tray = new NotifyIcon();
         try { tray.Icon = File.Exists(IconPath) ? new Icon(IconPath) : SystemIcons.Application; } catch (ArgumentException) { tray.Icon = SystemIcons.Application; }
         tray.Text = "N8 Commentary - starting";
@@ -269,12 +292,19 @@ public class N8CommentaryWindow : Form {
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Stop Commentary (leave OBS open)", null, delegate { Stop("requested"); }));
         tray.ContextMenuStrip = menu;
-        tray.Visible = visible;
+        UpdateIcon();
     }
 
-    private void SetManaged(bool managed) {
-        if (tray != null) { tray.Visible = !managed; }
-        SendControl("{\"type\":\"control\",\"action\":\"mode\",\"managed\":" + (managed ? "true" : "false") + "}");
+    private void UpdateIcon() {
+        if (tray == null) { return; }
+        bool visible = !managed && leaseState == N8Lease.Own;
+        if (tray.Visible != visible) { tray.Visible = visible; }
+    }
+
+    private void SetManaged(bool value) {
+        managed = value;
+        UpdateIcon();
+        SendControl("{\"type\":\"control\",\"action\":\"mode\",\"managed\":" + (value ? "true" : "false") + "}");
     }
 
     private static void OpenInNotepad(string file) {
@@ -391,10 +421,132 @@ public class N8CommentaryWindow : Form {
             string title = StatusFlag(status, "armed") ? "N8 Commentary - " + ToggleKeyName + " ready" : "N8 Commentary - " + StatusString(status, "state");
             tray.Text = title.Length > 63 ? title.Substring(0, 63) : title;
         }
+        WriteContractStatus();
     }
 
     public bool CueRegistered { get { return cueRegistered; } }
     public bool ToggleRegistered { get { return toggleRegistered; } }
+
+    // ---- N8 Tray contract v2 ----
+
+    // Starts the status file and the lease: both at once, then every 5 s.
+    public void StartContract(string runDirectory, string installDir) {
+        try { N8Contract.EnsureRunDirectory(runDirectory); } catch (Exception error) { Log("Could not create N8 Tray's runtime folder: " + error.Message); }
+        statusPath = Path.Combine(runDirectory, ContractId + ".status.json");
+        lease = new N8Lease(ContractId, runDirectory);
+        sampler = new N8ProcessSampler(Process.GetCurrentProcess().Id, 5);
+        sampler.InstallDir = installDir;
+        sampler.Roles["node"] = "worker";
+        sampler.Roles["obs64"] = "helper";
+        sampler.Components["obs64"] = "obs";
+        ContractTick();
+        contractTimer = new System.Windows.Forms.Timer();
+        contractTimer.Interval = 5000;
+        contractTimer.Tick += delegate { ContractTick(); };
+        contractTimer.Start();
+    }
+
+    private void ContractTick() {
+        if (lease != null) {
+            string next = lease.Check();
+            if (next != leaseState) { Log("Host lease: " + next); leaseState = next; }
+            UpdateIcon();
+        }
+        WriteContractStatus();
+    }
+
+    private static string Clip(string text, int length) {
+        if (string.IsNullOrEmpty(text)) { return text; }
+        return text.Length <= length ? text : text.Substring(0, length - 3) + "...";
+    }
+
+    private static Dictionary<string, object> Component(string id, string name, string state, string detail) {
+        Dictionary<string, object> component = new Dictionary<string, object>();
+        component["id"] = id;
+        component["name"] = name;
+        component["state"] = state;
+        if (!string.IsNullOrEmpty(detail)) { component["detail"] = Clip(detail, 300); }
+        return component;
+    }
+
+    // The contract status document, from the controller's last pushed status
+    // and the supervisor's own key registrations.
+    public Dictionary<string, object> BuildContractStatus(out string state) {
+        Dictionary<string, object> status = LastStatus;
+        bool young = (DateTime.UtcNow - startedUtc).TotalSeconds < 60;
+        string phase = status == null ? "" : StatusString(status, "state");
+        string message = status == null ? "" : StatusString(status, "message");
+        string error = status == null ? "" : StatusString(status, "error");
+        bool obsUp = status != null && StatusFlag(status, "obsConnected");
+        bool chromeUp = status != null && StatusFlag(status, "browserConnected");
+        string summary;
+        string detail = null;
+        if (stopping || phase == "stopping" || phase == "stopped") { state = "busy"; summary = "Stopping"; }
+        else if (status == null) { state = "starting"; summary = "Starting Commentary"; }
+        else if (phase == "error") { state = "degraded"; summary = Clip("Needs attention: " + error, 120); detail = error; }
+        else if (phase == "starting" || !obsUp) {
+            state = young ? "starting" : "degraded";
+            summary = young ? "Connecting to OBS" : "OBS is not answering";
+            if (!young) { detail = Clip(message.Length > 0 ? message : "OBS's WebSocket server does not answer.", 300); }
+        }
+        else if (!chromeUp) { state = "degraded"; summary = "Waiting for the Chrome extension"; detail = "Open Chrome with the N8 Commentary extension; it connects by itself."; }
+        else { state = "ready"; summary = message.Length > 0 ? message : CueKeyName + " in Chrome cues the YouTube video in front."; }
+
+        List<object> components = new List<object>();
+        components.Add(Component("obs", "OBS", obsUp ? "ready" : (young ? "starting" : "failed"), obsUp ? "Connected" : "Not connected to OBS's WebSocket server"));
+        string hostDetail = "Waiting for the extension to connect";
+        if (chromeUp) {
+            hostDetail = "Extension connected";
+            object hostPid;
+            if (status.TryGetValue("hostPid", out hostPid) && hostPid is int && (int)hostPid > 0) {
+                double mb = N8ProcessSampler.WorkingSetMb((int)hostPid);
+                // Chrome starts the native host, so it is Chrome's process, not Commentary's.
+                if (mb >= 0) { hostDetail += "; its native host uses " + mb.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " MB, counted under Chrome"; }
+            }
+        }
+        components.Add(Component("chrome", "Chrome extension", chromeUp ? "ready" : "stopped", hostDetail));
+        string cueState = cueErrorSent ? "failed" : cueWanted ? "ready" : "idle";
+        string cueDetail = cueErrorSent ? CueKeyName + " is in use by another app" : cueWanted ? (CueOnlyInChrome ? "Taken while Chrome is in front" : "Registered") : "Taken once OBS and Chrome are connected";
+        components.Add(Component("cue-key", Clip("Cue key " + CueKeyName, 40), cueState, cueDetail));
+        bool toggleWanted = status != null && StatusFlag(status, "hotkeyWanted");
+        string toggleState = toggleRegistered ? "ready" : toggleWanted ? "failed" : "idle";
+        string toggleDetail = toggleRegistered ? "Switches between watching and reacting" : toggleWanted ? ToggleKeyName + " is in use by another app" : "Taken only while a video is cued";
+        components.Add(Component("toggle-key", Clip("Watch/react key " + ToggleKeyName, 40), toggleState, toggleDetail));
+
+        DateTime sampledAt;
+        List<Dictionary<string, object>> processes = sampler.Sample(out sampledAt);
+        Dictionary<string, object> resources = new Dictionary<string, object>();
+        resources["sampledAt"] = N8Contract.Timestamp(sampledAt);
+        resources["intervalSeconds"] = sampler.IntervalSeconds;
+        resources["processes"] = processes;
+
+        Process self = Process.GetCurrentProcess();
+        Dictionary<string, object> document = new Dictionary<string, object>();
+        document["contract"] = 2;
+        document["id"] = ContractId;
+        document["version"] = Version;
+        document["updatedAt"] = N8Contract.Timestamp(DateTime.UtcNow);
+        document["pid"] = self.Id;
+        document["pidStartedAt"] = N8Contract.Timestamp(self.StartTime);
+        document["state"] = state;
+        document["summary"] = Clip(summary, 120);
+        if (!string.IsNullOrEmpty(detail)) { document["detail"] = Clip(detail, 300); }
+        document["components"] = components;
+        document["resources"] = resources;
+        return document;
+    }
+
+    public void WriteContractStatus() {
+        if (statusPath == null || sampler == null) { return; }
+        try {
+            string state;
+            Dictionary<string, object> document = BuildContractStatus(out state);
+            if (state != lastContractState) { Log("Contract state: " + state); lastContractState = state; }
+            N8Contract.WriteAtomic(statusPath, N8Contract.ToJson(document));
+        } catch (Exception error) {
+            Log("Could not write the N8 Tray status file: " + error.Message);
+        }
+    }
 
     // ---- controller link ----
 

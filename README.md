@@ -1,6 +1,6 @@
 # N8 Commentary
 
-Desktop **0.9.0**, Chrome extension **0.9.0**, wire protocol **2**.
+Desktop **0.10.0**, Chrome extension **0.10.0**, wire protocol **2**, N8 Tray contract **2**.
 `release.json` holds the versions, the pinned extension ID and the file list of a tester ZIP.
 An extension and desktop on different protocols report an error instead of claiming to be ready.
 
@@ -32,6 +32,22 @@ The cue key is taken only while Chrome is the app in front (`cueKeyOnlyInChrome`
 The watch/react key is taken only while a video is cued.
 If another app already owns a key, Commentary says so instead of quietly using another key.
 
+## N8 Tray (contract v2)
+
+Commentary follows the N8 Tray contract (`spec/contract-v2.md` in the public `n8watkins/n8tray` repository), so any N8 Tray finds, shows and controls it without Commentary-specific code:
+
+- **Manifest.** `install.ps1` writes `%LOCALAPPDATA%\N8Tray\modules\n8commentary.json` (or the folder in `N8TRAY_MODULES_DIR`), pointing at this folder; `uninstall.ps1` removes it when it points here.
+- **Status file.** While it runs, the supervisor writes `%LOCALAPPDATA%\N8Tray\run\n8commentary.status.json` (or the folder in `N8TRAY_RUN_DIR`) on every status change and every 5 s.
+  States: `starting` (connecting to OBS), `ready`, `degraded` (OBS not answering after a minute, the Chrome extension not connected, or an error, with the reason), `busy` (stopping).
+  Components: OBS, the Chrome extension, the cue key and the watch/react key, each registered, waiting or taken by another app.
+  Resources: the supervisor, the Node controller and, when Commentary started it, OBS, with memory and CPU.
+  The native messaging host is Chrome's child, so it is counted under Chrome; the Chrome extension line names its memory.
+- **Stop and actions.** `n8commentary.ps1 -Stop` asks the running Commentary to stop through its named event and exits 0 once it has (OBS stays open); `-Restart` stops and starts it again; `-OpenObs` brings OBS's window forward.
+- **One icon.** The tray icon shows only when Commentary runs on its own: it reads N8 Tray's lease (`host.json` in the same folder) at start and every 5 s, hides while the lease lists Commentary, and comes back within about 15 s after N8 Tray quits.
+  `-NoTray` still starts it without the icon.
+
+`tools\probe-commentary.ps1` in the repository runs the conformance kit's `check` and `probe` against a scratch copy with the kit's test tray; CI runs it on Windows.
+
 ## How it stays responsive
 
 - The controller keeps one OBS WebSocket connection open for its whole life, subscribed to scene, scene collection, transition and exit events.
@@ -40,7 +56,7 @@ If another app already owns a key, Commentary says so instead of quietly using a
 - A press during a scene transition is queued (one press) and runs when the transition finishes; the popup and the tray say so.
   A press that cannot act says why.
 - OBS and the controller are watched by their exit events; nothing is polled while Commentary runs.
-- `runtime\state.json` is written only when the status changes, and a write blocked by another process is retried instead of stopping the controller.
+- `runtime\state.json` is written only when the status changes (N8 Tray's status file also refreshes every 5 s, with memory and CPU), and a write blocked by another process is retried instead of stopping the controller.
 - Controller crashes and anything it prints to stderr land in `logs\controller.log` and `logs\n8commentary.log`.
 
 ## Settings and OBS capture
@@ -131,6 +147,9 @@ The controller tests use a stub OBS and never touch a real recording.
 Loading the extension in your normal Chrome profile, pressing the real F7 and F8, the real OBS lifecycle, capture correctness and the look at your display scaling still need a hands-on check.
 
 ## Changelog
+
+- 0.10.0 (2026-11-09): Follows the N8 Tray contract v2: `install.ps1` installs the manifest, the supervisor writes the status file with its components and the memory and CPU of every process it owns, `-Stop`, `-Restart` and `-OpenObs` work as declared actions, and the tray icon follows N8 Tray's host lease instead of only `-NoTray`.
+  The native host tells the controller its process id, so the Chrome extension line can name its memory.
 
 - 0.9.0 (2026-11-09): Keys come from the settings (`cueKey`, `toggleKey`) and every message names them; the cue key is registered only while Chrome is in front (a foreground event hook), so F7 is no longer taken from every other app.
   N8 Tray's Commentary panel shows only what Start does and the keys while stopped, and OBS, Chrome and what to press while running.

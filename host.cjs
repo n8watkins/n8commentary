@@ -59,7 +59,7 @@ function attach() {
   const endpoint = readEndpoint();
   if (!endpoint) { waitForController(); return; }
   const connection = net.connect("\\\\.\\pipe\\" + endpoint.pipe, () => {
-    connection.write(JSON.stringify({ type: "attach", protocolVersion, token: endpoint.browserToken }) + "\n");
+    connection.write(JSON.stringify({ type: "attach", protocolVersion, token: endpoint.browserToken, pid: process.pid }) + "\n");
   });
   socket = connection;
   connection.on("data", lineDecoder(message => {

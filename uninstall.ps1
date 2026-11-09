@@ -1,7 +1,9 @@
 # Unregisters N8 Commentary's Chrome native messaging host and removes the
-# launcher that install.ps1 built in native\. Synchronous; prints what it did.
+# launcher that install.ps1 built in native\, and N8 Tray's manifest for this
+# folder. Synchronous; prints what it did.
 # The checkout, its settings, OBS and the Chrome extension are left alone.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'packaging.ps1')
 $root = $PSScriptRoot
 $key = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.n8tray.commentary'
 $native = Join-Path $root 'native'
@@ -26,4 +28,17 @@ if (Test-Path -LiteralPath $native) {
     }
     if ($left.Count -gt 0) { Write-Warning "Close Chrome to release $($left -join ', '), then run uninstall.ps1 again." }
     else { Remove-Item -LiteralPath $native; Write-Output "Removed $native." }
+}
+
+# N8 Tray's manifest, only when it points at this folder.
+$trayManifest = Join-Path (Get-CommentaryModulesFolder) 'n8commentary.json'
+if (Test-Path -LiteralPath $trayManifest) {
+    $installed = $null
+    try { $installed = [string](Get-Content -Raw -LiteralPath $trayManifest | ConvertFrom-Json).installDir } catch { $installed = $null }
+    if ($installed -and [IO.Path]::GetFullPath($installed).TrimEnd('\') -eq [IO.Path]::GetFullPath($root).TrimEnd('\')) {
+        Remove-Item -LiteralPath $trayManifest
+        Write-Output "Removed N8 Tray's manifest ($trayManifest)."
+    } else {
+        Write-Output "N8 Tray's manifest belongs to another Commentary folder ($installed); left alone."
+    }
 }

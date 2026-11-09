@@ -62,3 +62,60 @@ function Move-CommentaryOldInstall {
     & $Remove $OldRoot
     Write-Output "Moved the old installed copy to the Recycle Bin: $OldRoot"
 }
+
+# ---- N8 Tray contract v2 manifest ----
+# The modules folder: N8TRAY_MODULES_DIR (tests), else %LOCALAPPDATA%\N8Tray\modules.
+function Get-CommentaryModulesFolder {
+    if ($env:N8TRAY_MODULES_DIR) { return $env:N8TRAY_MODULES_DIR }
+    return Join-Path $env:LOCALAPPDATA 'N8Tray\modules'
+}
+
+# The manifest N8 Tray reads (spec/contract-v2.md in github.com/n8watkins/n8tray):
+# a file-status app run by Windows PowerShell, stopped through -Stop (its named
+# event), with its own tray icon that hides while N8 Tray hosts it.
+function New-CommentaryManifest {
+    param([string]$Root, [string]$Version)
+    return [ordered]@{
+        contract = 2
+        id = 'n8commentary'
+        name = 'N8 Commentary'
+        version = $Version
+        group = 'Commentary'
+        description = 'YouTube and OBS commentary controller with its own F7 and F8 keys.'
+        icon = 'config/n8commentary.ico'
+        installDir = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+        platforms = @('windows')
+        status = [ordered]@{ type = 'file'; intervalSeconds = 3 }
+        run = [ordered]@{
+            interpreter = 'powershell'
+            script = 'n8commentary.ps1'
+            args = @()
+            stop = [ordered]@{ type = 'exec'; args = @('-Stop'); graceSeconds = 12 }
+        }
+        actions = @(
+            [ordered]@{ id = 'restart'; label = 'Restart'; type = 'exec'; args = @('-Restart') }
+            [ordered]@{ id = 'open-obs'; label = 'Open OBS'; type = 'exec'; args = @('-OpenObs') }
+        )
+        requires = @(
+            [ordered]@{ check = 'node'; why = 'Runs the commentary controller and the Chrome bridge.' }
+            [ordered]@{ check = 'obs'; why = 'Records the commentary.' }
+            [ordered]@{ check = 'browser'; why = 'The N8 Commentary extension watches the video.' }
+        )
+        resources = [ordered]@{ budget = [ordered]@{ warnMb = 600; maxMb = 1500; cpuWarnPercent = 30; sustainSeconds = 60 } }
+        open = [ordered]@{ settings = 'config/settings.json'; logs = 'logs/'; readme = 'README.md'; folder = '.' }
+        menu = @([ordered]@{ label = 'Open OBS'; type = 'action'; action = 'open-obs' })
+        trayIcon = 'hide-when-hosted'
+        autoStartDefault = $false
+    }
+}
+
+# Writes <modules folder>\n8commentary.json atomically; returns its path.
+function Install-CommentaryManifest {
+    param([string]$Root, [string]$Version, [string]$Folder = (Get-CommentaryModulesFolder))
+    $null = New-Item -ItemType Directory -Force -Path $Folder
+    $path = Join-Path $Folder 'n8commentary.json'
+    $temporary = $path + '.tmp'
+    [IO.File]::WriteAllText($temporary, ((New-CommentaryManifest -Root $Root -Version $Version) | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath $temporary -Destination $path -Force
+    return $path
+}

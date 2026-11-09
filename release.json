@@ -1,6 +1,6 @@
 {
-  "desktopVersion": "0.9.0",
-  "extensionVersion": "0.9.0",
+  "desktopVersion": "0.10.0",
+  "extensionVersion": "0.10.0",
   "extensionId": "ggmcpgmebandljdfobaooadpmmeodnpp",
   "protocolVersion": 2,
   "minimumNodeMajor": 22,
@@ -14,6 +14,7 @@
     "obs.cjs",
     "check-setup.cjs",
     "n8commentary.ps1",
+    "contract.cs",
     "supervisor.cs",
     "launcher.cs",
     "install.ps1",
