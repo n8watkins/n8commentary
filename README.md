@@ -141,7 +141,8 @@ Loading the extension in your normal Chrome profile, pressing the real F7 and F8
 - 0.7.0 (2026-11-09): The extension connects when Chrome starts, when it is installed or reloaded, and when its worker starts, and reconnects with backoff (1 s doubling to 60 s, plus a one-minute alarm).
   The native host waits while Commentary is stopped and attaches when it starts, instead of exiting.
   The popup is a pushed status view laid out as Status, Cued video and Session, with a label for every operation, errors cleared by the next successful action, notices for queued presses, and the system light or dark theme.
-  The manifest key pins the extension ID; install.ps1 uses it by default. Proper 16/32/48/128 px icons replace one 89 KB image.
+  The manifest key pins the extension ID; install.ps1 uses it by default.
+  Proper 16/32/48/128 px icons replace one 89 KB image.
 - 0.6.0 (2026-11-09): One persistent, event-driven OBS connection with reconnect and backoff, instead of a new authenticated connection every 1.5 s.
   F7/F8 are sent from the hotkey handler at once on one persistent supervisor link; a press during a transition is queued, and an ignored press says why.
   OBS and the controller are watched by exit events, not polled.

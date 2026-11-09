@@ -221,6 +221,16 @@ public class N8CommentaryWindow : Form {
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e) {
+        Shutdown();
+        base.OnFormClosed(e);
+    }
+
+    // Runs once, from OnFormClosed or Dispose (a form closed without ever
+    // being shown is disposed without FormClosed).
+    private bool shutDown;
+    private void Shutdown() {
+        if (shutDown) { return; }
+        shutDown = true;
         stopping = true;
         foreach (RegisteredWaitHandle wait in waits) { wait.Unregister(null); }
         waits.Clear();
@@ -230,11 +240,11 @@ public class N8CommentaryWindow : Form {
         // The controller publishes the final status with this reason.
         SendControl("{\"type\":\"control\",\"action\":\"stop\",\"reason\":\"" + StopReason + "\"}");
         if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
-        base.OnFormClosed(e);
     }
 
     protected override void Dispose(bool disposing) {
         if (disposing) {
+            Shutdown();
             lock (streamLock) { if (stream != null) { stream.Dispose(); stream = null; } }
             if (obs != null) { obs.Dispose(); obs = null; }
         }
