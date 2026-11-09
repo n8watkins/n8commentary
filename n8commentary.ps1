@@ -1,5 +1,5 @@
 ﻿# N8 Commentary desktop supervisor
-# Version: 0.8.0
+# Version: 0.9.0
 #
 # Starts OBS if needed (minimized, never recording or streaming), protects
 # runtime\, starts the Node controller (service.cjs) and hands the rest to
@@ -92,6 +92,17 @@ try {
     $child = [System.Diagnostics.Process]::Start($start)
 
     $form = New-Object N8CommentaryWindow
+    # The keys (cueKey, toggleKey), and whether the cue key is only taken
+    # while Chrome is in front (cueKeyOnlyInChrome, default on).
+    foreach ($entry in @(@{ setting = 'cueKey'; default = 'F7' }, @{ setting = 'toggleKey'; default = 'F8' })) {
+        $text = if ($config.PSObject.Properties.Name -contains $entry.setting) { [string]$config.($entry.setting) } else { $entry.default }
+        $modifiers = [uint32]0; $key = [uint32]0
+        if (-not [N8CommentaryWindow]::TryParseKey($text, [ref]$modifiers, [ref]$key)) { throw "Set $($entry.setting) in Commentary settings to a key such as F7 or Ctrl+Alt+F7 (not '$text')." }
+        if ($entry.setting -eq 'cueKey') { $form.CueKey = $key; $form.CueModifiers = $modifiers; $form.CueKeyName = $text }
+        else { $form.ToggleKey = $key; $form.ToggleModifiers = $modifiers; $form.ToggleKeyName = $text }
+    }
+    if ($form.CueKey -eq $form.ToggleKey -and $form.CueModifiers -eq $form.ToggleModifiers) { throw 'cueKey and toggleKey must be different.' }
+    $form.CueOnlyInChrome = -not ($config.PSObject.Properties.Name -contains 'cueKeyOnlyInChrome') -or [bool]$config.cueKeyOnlyInChrome
     $form.RuntimePath = $runtime
     $form.ConfigPath = $configPath
     $form.IconPath = Join-Path $root 'config\n8commentary.ico'
@@ -100,6 +111,7 @@ try {
     $form.WatchEvents($stopEvent, $managedEvent, $standaloneEvent)
     $form.AttachController($child)
     $form.WatchObs([int]$config.obsStartupTimeoutSeconds)
+    $form.WatchForeground()
     Write-CommentaryLog "Supervisor started: pid=$PID managed=$NoTray controller=$($child.Id)"
     [System.Windows.Forms.Application]::Run($form)
     $stopReason = $form.StopReason
@@ -125,7 +137,7 @@ try {
             if ([int]$saved.pid -eq $PID) { $terminal = $saved }
         }
         if (-not $terminal) {
-            $terminal = [PSCustomObject]@{ schemaVersion = 2; version = '0.8.0'; pid = $PID; controllerPid = 0; state = 'stopped'; phase = 'stopped'; message = ''; text = ''; error = ''; armed = $false; hotkeyWanted = $false; hotkeyReady = $false; obsConnected = $false; browserConnected = $false; updatedAt = ''; stopReason = '' }
+            $terminal = [PSCustomObject]@{ schemaVersion = 2; version = '0.9.0'; pid = $PID; controllerPid = 0; state = 'stopped'; phase = 'stopped'; message = ''; text = ''; error = ''; armed = $false; hotkeyWanted = $false; hotkeyReady = $false; obsConnected = $false; browserConnected = $false; updatedAt = ''; stopReason = '' }
         }
         $terminal.state = 'stopped'; $terminal.phase = 'stopped'
         $terminal.armed = $false; $terminal.hotkeyWanted = $false; $terminal.hotkeyReady = $false

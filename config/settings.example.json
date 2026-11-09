@@ -3,5 +3,8 @@
   "sceneCollection": "Civic Skeptic",
   "watchingScene": "watching",
   "reactingScene": "reacting",
-  "obsStartupTimeoutSeconds": 30
+  "obsStartupTimeoutSeconds": 30,
+  "cueKey": "F7",
+  "toggleKey": "F8",
+  "cueKeyOnlyInChrome": true
 }

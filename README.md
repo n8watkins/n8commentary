@@ -1,6 +1,6 @@
 # N8 Commentary
 
-Desktop **0.8.0**, Chrome extension **0.8.0**, wire protocol **2**.
+Desktop **0.9.0**, Chrome extension **0.9.0**, wire protocol **2**.
 `release.json` holds the versions, the pinned extension ID and the file list of a tester ZIP.
 An extension and desktop on different protocols report an error instead of claiming to be ready.
 
@@ -27,8 +27,10 @@ The popup is a status view; opening it never selects, pauses or cues a video.
   Stopping Commentary leaves OBS open and does not resume the video.
 - An outage of OBS's WebSocket server is not an OBS exit: F8 is released, the cue is kept, and both come back when the connection does.
 
-While Commentary owns F7, Chrome's caret browsing key does not reach Chrome.
-If another app already owns F7 or F8, Commentary says so instead of quietly using another key.
+F7 and F8 are the default keys; `cueKey` and `toggleKey` in the settings change them (for example `Ctrl+Alt+F7`).
+The cue key is taken only while Chrome is the app in front (`cueKeyOnlyInChrome`, on by default), so F7 keeps working in Office, debuggers and every other app; in Chrome it is Commentary's, not caret browsing.
+The watch/react key is taken only while a video is cued.
+If another app already owns a key, Commentary says so instead of quietly using another key.
 
 ## How it stays responsive
 
@@ -54,6 +56,9 @@ Restart Commentary after changing it.
 | `watchingScene` | The scene that shows the video |
 | `reactingScene` | The commentary scene |
 | `obsStartupTimeoutSeconds` | How long OBS may take to appear after Commentary starts it |
+| `cueKey` | The cue key, `F7` by default; modifiers `Ctrl`, `Alt`, `Shift`, `Win` joined with `+` |
+| `toggleKey` | The watch/react key, `F8` by default |
+| `cueKeyOnlyInChrome` | Take the cue key only while Chrome is in front (`true` by default) |
 
 The defaults are the Civic Skeptic collection with the `watching` and `reacting` scenes.
 The OBS WebSocket port and password are read from OBS's own settings when Commentary connects; they are never logged, sent to the extension or packaged.
@@ -127,6 +132,8 @@ Loading the extension in your normal Chrome profile, pressing the real F7 and F8
 
 ## Changelog
 
+- 0.9.0 (2026-11-09): Keys come from the settings (`cueKey`, `toggleKey`) and every message names them; the cue key is registered only while Chrome is in front (a foreground event hook), so F7 is no longer taken from every other app.
+  N8 Tray's Commentary panel shows only what Start does and the keys while stopped, and OBS, Chrome and what to press while running.
 - 0.8.0 (2026-11-09): One root.
   Commentary runs from this folder (N8 Tray starts it here, settings live here, and Chrome's host runs this folder's `host.cjs`); the versioned payloads under `%LOCALAPPDATA%\N8Commentary`, the installation receipt, rollback, the install-location pointer and the hidden WMI "desktop worker" are gone.
   `install.ps1` and `uninstall.ps1` run directly and synchronously in your own PowerShell, and `install.ps1` retires the old installed copy (keeping its settings).

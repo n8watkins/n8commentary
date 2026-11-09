@@ -178,7 +178,7 @@ function shutdown(reason = "requested") {
   cancelPlayers();
   obs.stop();
   const message = reason === "obs-closed" ? "OBS closed. Commentary stopped." : "Commentary stopped.";
-  publish(controller.snapshot(), { state: "stopped", phase: "stopped", message, text: "F7/F8 are released.", stopReason: reason });
+  publish(controller.snapshot(), { state: "stopped", phase: "stopped", message, text: controller.keys.cue + " and " + controller.keys.toggle + " are released.", stopReason: reason });
   for (const client of clients) client.end();
   try {
     const old = JSON.parse(fs.readFileSync(endpointPath, "utf8"));
@@ -208,7 +208,7 @@ function control(message) {
   if (action === "toggle") void controller.toggle();
   else if (action === "cue") {
     if (message.foregroundChrome === true) void controller.pressCue(async () => (await player("current", null)).target);
-    else { controller.notice = "Bring the YouTube video to the front, then press F7."; controller.update(); }
+    else { controller.notice = "Bring the YouTube video to the front, then press " + controller.keys.cue + "."; controller.update(); }
   }
   else if (action === "hotkey") controller.setHotkey(message.ready, message.error);
   else if (action === "cueHotkey") controller.setCueHotkey(message.ready, message.error);
@@ -225,7 +225,7 @@ function fromBrowser(message) {
     });
   } else if (message.type === "toggle") void controller.toggle();
   else if (message.type === "disarm") { cancelPlayers(); controller.disarm("disabled"); }
-  else if (message.type === "invalidate") { cancelPlayers(); controller.invalidate(message.error || "Video changed. Press F7 to cue."); }
+  else if (message.type === "invalidate") { cancelPlayers(); controller.invalidate(message.error || "Video changed. Press " + controller.keys.cue + " to cue."); }
   else if (message.type === "status") sendCurrent(browser);
   else if (message.type === "result") {
     const item = pending.get(message.id);

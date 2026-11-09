@@ -9,11 +9,15 @@ const readJson = file => JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFE
 function loadConfig() {
   const defaults = readJson(path.join(root, "config/settings.example.json"));
   const local = path.join(root, "config/settings.json");
-  const config = { ...defaults, ...(fs.existsSync(local) ? readJson(local) : {}) };
+  const config = { cueKey: "F7", toggleKey: "F8", cueKeyOnlyInChrome: true, ...defaults, ...(fs.existsSync(local) ? readJson(local) : {}) };
   for (const key of ["sceneCollection", "watchingScene", "reactingScene", "obsExecutable"]) {
     if (typeof config[key] !== "string" || !config[key].trim()) throw new Error("Set " + key + " in Commentary settings.");
   }
   if (config.watchingScene === config.reactingScene) throw new Error("Watching and reacting scenes must be different.");
+  for (const key of ["cueKey", "toggleKey"]) {
+    if (typeof config[key] !== "string" || !/^((Ctrl|Alt|Shift|Win)\+)*[A-Za-z0-9]+$/.test(config[key])) throw new Error("Set " + key + " in Commentary settings to a key such as F7 or Ctrl+Alt+F7.");
+  }
+  if (config.cueKey.toLowerCase() === config.toggleKey.toLowerCase()) throw new Error("cueKey and toggleKey must be different.");
   if (!Number.isInteger(config.obsStartupTimeoutSeconds) || config.obsStartupTimeoutSeconds < 1 || config.obsStartupTimeoutSeconds > 120) throw new Error("obsStartupTimeoutSeconds must be an integer from 1 to 120.");
   return config;
 }

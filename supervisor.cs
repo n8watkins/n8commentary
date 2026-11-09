@@ -28,6 +28,34 @@ public class N8CommentaryWindow : Form {
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    private delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint thread, uint time);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr module, WinEventProc callback, uint processId, uint threadId, uint flags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    private const uint EVENT_SYSTEM_FOREGROUND = 3;
+
+    // "F7", "Ctrl+Alt+F7", "Shift+F8": modifiers for RegisterHotKey and the
+    // virtual key. False for anything else.
+    public static bool TryParseKey(string text, out uint modifiers, out uint key) {
+        modifiers = 0;
+        key = 0;
+        if (string.IsNullOrEmpty(text)) { return false; }
+        string[] parts = text.Split('+');
+        for (int i = 0; i < parts.Length - 1; i++) {
+            switch (parts[i].Trim().ToLowerInvariant()) {
+                case "alt": modifiers |= 0x1; break;
+                case "ctrl": modifiers |= 0x2; break;
+                case "shift": modifiers |= 0x4; break;
+                case "win": modifiers |= 0x8; break;
+                default: return false;
+            }
+        }
+        Keys parsed;
+        string name = parts[parts.Length - 1].Trim();
+        if (name.Length == 1 && char.IsDigit(name[0])) { name = "D" + name; }
+        if (!Enum.TryParse(name, true, out parsed) || parsed == Keys.None || (parsed & Keys.Modifiers) != 0) { return false; }
+        key = (uint)parsed;
+        return true;
+    }
 
     // ---- logging (shared with n8commentary.ps1) ----
     private static readonly object logLock = new object();
@@ -63,6 +91,13 @@ public class N8CommentaryWindow : Form {
     public uint ToggleModifiers = 0;
     public string CueKeyName = "F7";
     public string ToggleKeyName = "F8";
+    // The cue key does something only with a YouTube video in front in
+    // Chrome, so by default it is registered only while Chrome is the
+    // foreground app: everywhere else (Office, debuggers) the key works as
+    // usual. Followed by a foreground event hook, not a timer.
+    public bool CueOnlyInChrome = true;
+    // Replaceable in tests (what is in front of the test run is not known).
+    public Func<bool> ChromeInFront = IsChromeForeground;
     // Tests: pretend registration works without touching the real keys.
     public bool DryRunHotkeys = false;
 
@@ -79,7 +114,9 @@ public class N8CommentaryWindow : Form {
     private NotifyIcon tray;
     private ToolStripMenuItem statusItem;
     private ToolStripMenuItem disarmItem;
-    private bool cueRegistered, cueAttempted, toggleRegistered;
+    private bool cueRegistered, cueWanted, cueErrorSent, toggleRegistered;
+    private WinEventProc foregroundProc;
+    private IntPtr foregroundHook = IntPtr.Zero;
     private bool stopping;
     private Thread linkThread;
     private NamedPipeClientStream stream;
@@ -188,6 +225,7 @@ public class N8CommentaryWindow : Form {
         foreach (RegisteredWaitHandle wait in waits) { wait.Unregister(null); }
         waits.Clear();
         if (obsStartTimer != null) { obsStartTimer.Dispose(); }
+        if (foregroundHook != IntPtr.Zero) { UnhookWinEvent(foregroundHook); foregroundHook = IntPtr.Zero; }
         ReleaseKeys();
         // The controller publishes the final status with this reason.
         SendControl("{\"type\":\"control\",\"action\":\"stop\",\"reason\":\"" + StopReason + "\"}");
@@ -246,7 +284,7 @@ public class N8CommentaryWindow : Form {
             Log(ToggleKeyName + " pressed");
             if (!SendControl("{\"type\":\"control\",\"action\":\"toggle\"}")) { Log(ToggleKeyName + " not delivered: controller link down"); }
         } else if (id == CueId && cueRegistered) {
-            bool chrome = IsChromeForeground();
+            bool chrome = ChromeInFront();
             Log(CueKeyName + " pressed" + (chrome ? "" : " outside Chrome"));
             if (!SendControl("{\"type\":\"control\",\"action\":\"cue\",\"foregroundChrome\":" + (chrome ? "true" : "false") + "}")) { Log(CueKeyName + " not delivered: controller link down"); }
         }
@@ -265,8 +303,36 @@ public class N8CommentaryWindow : Form {
         if (cueRegistered) { Unregister(CueId); }
         if (toggleRegistered) { Unregister(ToggleId); }
         cueRegistered = false;
-        cueAttempted = false;
+        cueWanted = false;
         toggleRegistered = false;
+    }
+
+    // Starts following the foreground window (needs this thread's message loop).
+    public void WatchForeground() {
+        if (!CueOnlyInChrome || foregroundHook != IntPtr.Zero) { return; }
+        foregroundProc = delegate { ForegroundChanged(); };
+        foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, foregroundProc, 0, 0, 0);
+    }
+
+    public void ForegroundChanged() { UpdateCueKey(); }
+
+    // Registers the cue key while it is wanted (and, by default, Chrome is in
+    // front); releases it otherwise. A conflict is reported once per session.
+    private void UpdateCueKey() {
+        bool want = cueWanted && (!CueOnlyInChrome || ChromeInFront());
+        if (want && !cueRegistered) {
+            cueRegistered = Register(CueId, CueModifiers, CueKey);
+            if (cueRegistered && cueErrorSent) {
+                cueErrorSent = false;
+                SendControl("{\"type\":\"control\",\"action\":\"cueHotkey\",\"ready\":true}");
+            } else if (!cueRegistered && !cueErrorSent) {
+                cueErrorSent = true;
+                SendControl("{\"type\":\"control\",\"action\":\"cueHotkey\",\"ready\":false,\"error\":\"" + CueKeyName + " is already in use by another application. Release it there, or choose another cueKey in Commentary settings.\"}");
+            }
+        } else if (!want && cueRegistered) {
+            Unregister(CueId);
+            cueRegistered = false;
+        }
     }
 
     private static bool StatusFlag(Dictionary<string, object> status, string name) {
@@ -285,24 +351,23 @@ public class N8CommentaryWindow : Form {
     public void ApplyStatus(Dictionary<string, object> status) {
         LastStatus = status;
         StatusCount++;
-        bool cueWanted = StatusFlag(status, "cueWanted");
+        bool cueNow = StatusFlag(status, "cueWanted");
         bool toggleWanted = StatusFlag(status, "hotkeyWanted");
-        if (cueWanted && !cueAttempted) {
-            cueAttempted = true;
-            cueRegistered = Register(CueId, CueModifiers, CueKey);
-            if (cueRegistered) { SendControl("{\"type\":\"control\",\"action\":\"cueHotkey\",\"ready\":true}"); }
-            else { SendControl("{\"type\":\"control\",\"action\":\"cueHotkey\",\"ready\":false,\"error\":\"" + CueKeyName + " is already in use by another application. Release it there, or choose another cue key in Commentary settings.\"}"); }
-        } else if (!cueWanted && cueAttempted) {
-            if (cueRegistered) { Unregister(CueId); }
-            cueRegistered = false;
-            cueAttempted = false;
-        } else if (cueWanted && cueRegistered && !StatusFlag(status, "cueReady")) {
+        if (cueNow && !cueWanted) {
+            cueWanted = true;
+            cueErrorSent = false;
+            UpdateCueKey();
+            if (!cueErrorSent) { SendControl("{\"type\":\"control\",\"action\":\"cueHotkey\",\"ready\":true}"); }
+        } else if (!cueNow && cueWanted) {
+            cueWanted = false;
+            UpdateCueKey();
+        } else if (cueNow && !cueErrorSent && !StatusFlag(status, "cueReady")) {
             SendControl("{\"type\":\"control\",\"action\":\"cueHotkey\",\"ready\":true}");
         }
         if (toggleWanted && !toggleRegistered) {
             toggleRegistered = Register(ToggleId, ToggleModifiers, ToggleKey);
             if (toggleRegistered) { SendControl("{\"type\":\"control\",\"action\":\"hotkey\",\"ready\":true}"); }
-            else { SendControl("{\"type\":\"control\",\"action\":\"hotkey\",\"ready\":false,\"error\":\"" + ToggleKeyName + " is already in use by another application. Release it there, or choose another watch/react key in Commentary settings.\"}"); }
+            else { SendControl("{\"type\":\"control\",\"action\":\"hotkey\",\"ready\":false,\"error\":\"" + ToggleKeyName + " is already in use by another application. Release it there, or choose another toggleKey in Commentary settings.\"}"); }
         } else if (toggleWanted && toggleRegistered && !StatusFlag(status, "hotkeyReady")) {
             SendControl("{\"type\":\"control\",\"action\":\"hotkey\",\"ready\":true}");
         } else if (!toggleWanted && toggleRegistered) {

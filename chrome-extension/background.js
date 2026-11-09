@@ -24,12 +24,14 @@ let retryTimer = null;
 const popups = new Set();
 
 const sameTarget = (a, b) => a && b && a.tabId === b.tabId && a.videoId === b.videoId;
+// The desktop names its keys (Commentary settings cueKey, toggleKey).
+const cueKey = () => service.keys?.cue || 'F7';
 
 async function publish() {
   const ready = connection === 'armed' && !bridgeError;
   await chrome.action.setBadgeText({ text: ready ? 'ON' : bridgeError ? '!' : '' });
   await chrome.action.setBadgeBackgroundColor({ color: bridgeError ? '#8c4655' : '#216d51' });
-  await chrome.action.setTitle({ title: 'N8 Commentary - ' + (bridgeError || service.message || 'F7 to cue') });
+  await chrome.action.setTitle({ title: 'N8 Commentary - ' + (bridgeError || service.message || cueKey() + ' to cue') });
   await chrome.storage.session.set({ bridgeStatus: { connection, bridgeError, service } });
   if (popups.size) {
     const model = await buildModel();
@@ -57,7 +59,7 @@ async function sendToPlayer(selected, action) {
   try {
     result = await chrome.tabs.sendMessage(selected.tabId, { action, videoId: selected.videoId }, { frameId: 0 });
   } catch {
-    throw new Error('YouTube tab unavailable. Reload it, then press F7 to cue.');
+    throw new Error('YouTube tab unavailable. Reload it, then press ' + cueKey() + ' to cue.');
   }
   if (!result || typeof result.playing !== 'boolean') throw new Error(result?.error || 'YouTube did not confirm playback.');
   if (result.error) throw new Error(result.error);
@@ -129,11 +131,11 @@ function connectBridge() {
       try {
         if (message.action === 'current') {
           const candidate = await activeVideo(true);
-          if (!candidate) throw new Error('Focus a YouTube video and press F7 to cue.');
+          if (!candidate) throw new Error('Focus a YouTube video and press ' + cueKey() + ' to cue.');
           result = { ...await sendToPlayer(candidate, 'status'), target: candidate };
           pendingCueTarget = candidate;
         } else {
-          if (!sameTarget(message.target, target) && !sameTarget(message.target, pendingCueTarget)) throw new Error('Selected video changed. Press F7 to cue.');
+          if (!sameTarget(message.target, target) && !sameTarget(message.target, pendingCueTarget)) throw new Error('Selected video changed. Press ' + cueKey() + ' to cue.');
           if (!['status', 'pause', 'play'].includes(message.action)) throw new Error('Unsupported player command.');
           result = await sendToPlayer(message.target, message.action);
         }
@@ -208,7 +210,7 @@ async function handleRequest({ action }) {
     return {};
   }
   if (!['status', 'pause', 'play'].includes(action)) throw new Error('Unknown action.');
-  if (!target) throw new Error('Press F7 to cue a video first.');
+  if (!target) throw new Error('Press ' + cueKey() + ' to cue a video first.');
   const result = await sendToPlayer(target, action);
   void publish();
   return result;
@@ -229,12 +231,12 @@ chrome.runtime.onConnect.addListener(port => {
 });
 
 chrome.tabs.onRemoved.addListener(tabId => {
-  if (target?.tabId === tabId && bridge) bridge.postMessage({ type: 'invalidate', error: 'Cued tab closed. Press F7 on another video.' });
+  if (target?.tabId === tabId && bridge) bridge.postMessage({ type: 'invalidate', error: 'Cued tab closed. Press ' + cueKey() + ' on another video.' });
 });
 
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (target?.tabId === tabId && (change.url || change.status === 'loading') && bridge) {
-    bridge.postMessage({ type: 'invalidate', error: 'Video page changed. Press F7 to cue again.' });
+    bridge.postMessage({ type: 'invalidate', error: 'Video page changed. Press ' + cueKey() + ' to cue again.' });
   }
 });
 
