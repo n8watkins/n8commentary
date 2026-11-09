@@ -1,6 +1,6 @@
 # N8 Commentary
 
-Desktop **0.10.0**, Chrome extension **0.10.0**, wire protocol **2**, N8 Tray contract **2**.
+Desktop **0.10.1**, Chrome extension **0.10.1**, wire protocol **2**, N8 Tray contract **2**.
 `release.json` holds the versions, the pinned extension ID and the file list of a tester ZIP.
 An extension and desktop on different protocols report an error instead of claiming to be ready.
 
@@ -148,6 +148,7 @@ Loading the extension in your normal Chrome profile, pressing the real F7 and F8
 
 ## Changelog
 
+- 0.10.1 (2026-11-09): Ten seconds after start the supervisor collects startup's memory once and trims its working set (about 119 MB to 23 MB working set; private memory about 84 MB).
 - 0.10.0 (2026-11-09): Follows the N8 Tray contract v2: `install.ps1` installs the manifest, the supervisor writes the status file with its components and the memory and CPU of every process it owns, `-Stop`, `-Restart` and `-OpenObs` work as declared actions, and the tray icon follows N8 Tray's host lease instead of only `-NoTray`.
   The native host tells the controller its process id, so the Chrome extension line can name its memory.
 

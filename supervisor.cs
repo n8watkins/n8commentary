@@ -30,6 +30,8 @@ public class N8CommentaryWindow : Form {
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr minimum, IntPtr maximum);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     private delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint thread, uint time);
     [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr module, WinEventProc callback, uint processId, uint threadId, uint flags);
@@ -444,6 +446,19 @@ public class N8CommentaryWindow : Form {
         contractTimer.Interval = 5000;
         contractTimer.Tick += delegate { ContractTick(); };
         contractTimer.Start();
+        // Startup's memory (compiling this code, loading WinForms) is not
+        // needed again: collect it once and let Windows page out what an idle
+        // supervisor never touches.
+        System.Windows.Forms.Timer trim = new System.Windows.Forms.Timer();
+        trim.Interval = 10000;
+        trim.Tick += delegate {
+            trim.Dispose();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
+        };
+        trim.Start();
     }
 
     private void ContractTick() {

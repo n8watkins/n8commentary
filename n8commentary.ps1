@@ -1,5 +1,5 @@
 ﻿# N8 Commentary desktop supervisor
-# Version: 0.10.0
+# Version: 0.10.1
 #
 # Starts OBS if needed (minimized, never recording or streaming), protects
 # runtime\, starts the Node controller (service.cjs) and hands the rest to
@@ -23,7 +23,7 @@ $runtime = Join-Path $root 'runtime'
 $logDirectory = Join-Path $root 'logs'
 $null = New-Item -ItemType Directory -Force -Path $runtime, $logDirectory
 $statePath = Join-Path $runtime 'state.json'
-$commentaryVersion = '0.10.0'
+$commentaryVersion = '0.10.1'
 $logPath = Join-Path $logDirectory 'n8commentary.log'
 
 function Write-CommentaryLog {
