@@ -45,6 +45,8 @@ try {
         $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
         $ExtensionId = [string]$receipt.extensionId
     }
+    # The manifest's key pins the extension ID (release.json extensionId).
+    if (-not $ExtensionId) { $ExtensionId = [string](Get-CommentaryRelease $PSScriptRoot).extensionId }
     if ($ExtensionId -notmatch '^[a-p]{32}$') { throw 'Supply -ExtensionId using the ID shown in chrome://extensions.' }
     $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
     if ((& $node --version) -notmatch '^v(?<major>\d+)\.' -or [int]$Matches.major -lt 22) { throw 'N8 Commentary requires Node.js 22 or later.' }

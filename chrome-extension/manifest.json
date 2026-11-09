@@ -1,11 +1,13 @@
 {
   "manifest_version": 3,
   "name": "N8 Commentary Playback",
-  "version": "0.5.0",
-  "description": "Select a YouTube video for N8 Commentary playback control.",
+  "version": "0.7.0",
+  "description": "Pauses, plays and cues the focused YouTube video for N8 Commentary's F7/F8 keys.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyd+h6mP4MHM4BYVydm4p4hBgX29FvqsXkcEftsiaOst2gVpCOt52+BPJbfrc8mjytohJwPENAw+u9gH16fMJUhSXgz5TsByN45beaVXQVc1vLeBd52kMhoUJelEqumul7gBHh+NWfFJT80Zn6qjSBD7ZVklzx8xGErRlOtvui9kftDCUDbLWRzCnbkAotAVhyAwmuY60JiYay+gfwOzoFzUSnpCZXLgvhiV6K8YcIU22roYfysffPdigrzbdw4ndE0GwvAzTxA/Bct2xuE1qLbL1/aGsfRzzkMTKLRRboRfrHOqhKuhYYMXi1y6IBYEoBozpvkaQZTQFbpc6mqfmKwIDAQAB",
   "permissions": [
     "storage",
-    "nativeMessaging"
+    "nativeMessaging",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.youtube.com/*"
@@ -16,12 +18,12 @@
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "icons/n8.png",
-      "32": "icons/n8.png",
-      "48": "icons/n8.png",
-      "128": "icons/n8.png"
+      "16": "icons/n8-16.png",
+      "32": "icons/n8-32.png",
+      "48": "icons/n8-48.png",
+      "128": "icons/n8-128.png"
     },
-    "default_title": "N8 Commentary - F8 off"
+    "default_title": "N8 Commentary"
   },
   "content_scripts": [
     {
@@ -34,9 +36,9 @@
     }
   ],
   "icons": {
-    "16": "icons/n8.png",
-    "32": "icons/n8.png",
-    "48": "icons/n8.png",
-    "128": "icons/n8.png"
+    "16": "icons/n8-16.png",
+    "32": "icons/n8-32.png",
+    "48": "icons/n8-48.png",
+    "128": "icons/n8-128.png"
   }
 }

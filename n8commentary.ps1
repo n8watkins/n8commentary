@@ -1,5 +1,5 @@
 ﻿# N8 Commentary desktop supervisor
-# Version: 0.6.0
+# Version: 0.7.0
 #
 # Starts OBS if needed (minimized, never recording or streaming), protects
 # runtime\, starts the Node controller (service.cjs) and hands the rest to
@@ -124,7 +124,7 @@ try {
             if ([int]$saved.pid -eq $PID) { $terminal = $saved }
         }
         if (-not $terminal) {
-            $terminal = [PSCustomObject]@{ schemaVersion = 2; version = '0.6.0'; pid = $PID; controllerPid = 0; state = 'stopped'; phase = 'stopped'; message = ''; text = ''; error = ''; armed = $false; hotkeyWanted = $false; hotkeyReady = $false; obsConnected = $false; browserConnected = $false; updatedAt = ''; stopReason = '' }
+            $terminal = [PSCustomObject]@{ schemaVersion = 2; version = '0.7.0'; pid = $PID; controllerPid = 0; state = 'stopped'; phase = 'stopped'; message = ''; text = ''; error = ''; armed = $false; hotkeyWanted = $false; hotkeyReady = $false; obsConnected = $false; browserConnected = $false; updatedAt = ''; stopReason = '' }
         }
         $terminal.state = 'stopped'; $terminal.phase = 'stopped'
         $terminal.armed = $false; $terminal.hotkeyWanted = $false; $terminal.hotkeyReady = $false

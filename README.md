@@ -1,15 +1,15 @@
 # N8 Commentary
 
-Desktop **0.6.0**, Chrome extension **0.5.0**, wire protocol **2**. Private development release.
+Desktop **0.7.0**, Chrome extension **0.7.0**, wire protocol **2**. Private development release.
 The compatibility and package allowlist are in `release.json`. Keep desktop and extension
 versions compatible; an incompatible protocol must report an error rather than claim readiness.
 
 ## Commentary workflow
 
 Start Commentary from N8 Tray, or use `start-n8commentary.bat` for its own tray icon.
-Commentary starts OBS if needed (minimized, so its window is one click away; the panel's **Open OBS** brings it forward); it never starts recording or streaming. Open the Chrome
-extension to establish its native connection. Opening the popup is a status operation, not
-permission to switch the cued video.
+Commentary starts OBS if needed (minimized, so its window is one click away; the panel's **Open OBS** brings it forward); it never starts recording or streaming. 
+The Chrome extension connects by itself when Chrome starts and stays connected: while Commentary is stopped its native host waits, and it attaches as soon as Commentary starts, so F7 works without opening the popup.
+The popup is a status view; opening it never selects, pauses or cues a video.
 
 - **F7: cue the current YouTube video.** Validate the current video, pause it, enter the
   configured reacting scene, and establish the cue. Do not press it while browsing an
@@ -66,12 +66,14 @@ state. It does not print the OBS password or claim that the captured pixels/audi
 
 ## Install, repair, rollback and remove
 
-Node.js 22 or later is required. Load `chrome-extension/` as an unpacked extension, note its ID,
-then run in Windows PowerShell:
+Node.js 22 or later is required. Load `chrome-extension/` as an unpacked extension, then run in Windows PowerShell:
 
 ```powershell
-.\install.ps1 -ExtensionId <Chrome-extension-ID>
+.\install.ps1
 ```
+
+The manifest's `key` pins the extension ID to `ggmcpgmebandljdfobaooadpmmeodnpp` (also in `release.json`), wherever the folder is loaded from, so `-ExtensionId` is only needed for a differently keyed build.
+The matching private key is not in the repository; it is only needed to pack a `.crx`.
 
 The installer stages a complete allowlisted payload, compiles the native launcher, then changes
 the per-user Chrome registration. Installed adapters run from unique version directories under
@@ -146,6 +148,10 @@ claim that the exact production Chrome/OBS session was exercised.
 
 ## Changelog
 
+- 0.7.0 (2026-11-09): The extension connects when Chrome starts, when it is installed or reloaded, and when its worker starts, and reconnects with backoff (1 s doubling to 60 s, plus a one-minute alarm).
+  The native host waits while Commentary is stopped and attaches when it starts, instead of exiting.
+  The popup is a pushed status view laid out as Status, Cued video and Session, with a label for every operation, errors cleared by the next successful action, notices for queued presses, and the system light or dark theme.
+  The manifest key pins the extension ID; install.ps1 uses it by default. Proper 16/32/48/128 px icons replace one 89 KB image.
 - 0.6.0 (2026-11-09): One persistent, event-driven OBS connection with reconnect and backoff, instead of a new authenticated connection every 1.5 s.
   F7/F8 are sent from the hotkey handler at once on one persistent supervisor link; a press during a transition is queued, and an ignored press says why.
   OBS and the controller are watched by exit events, not polled.

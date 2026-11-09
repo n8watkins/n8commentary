@@ -1,10 +1,28 @@
+// N8 Commentary extension service worker.
+//
+// It connects to the desktop (the native host) as soon as Chrome starts,
+// the extension is installed or reloaded, or this worker starts, and keeps
+// the port open; the host waits for Commentary itself, so F7 works whenever
+// Commentary runs, without opening the popup. An open native port keeps
+// this worker alive. If the host exits, the worker reconnects with backoff
+// (1 s doubling to 60 s) and a one-minute alarm as a backstop.
+// The popup is a view: it receives the model over a port on every change.
 const PROTOCOL_VERSION = 2;
-let bridge, bridgeReady, pendingCueTarget;
+const HOST = 'com.n8tray.commentary';
+const RETRY_ALARM = 'n8-reconnect';
+const MAX_RETRY_MS = 60000;
+
+let bridge = null;
+let bridgeReady = null;
+let pendingCueTarget = null;
 let target = null;
 let connection = 'disarmed';
 let bridgeError = '';
-let service = { running: false, obsConnected: false, phase: 'stopped', message: 'Start N8 Commentary from your tray.' };
-let retryAfter = 0;
+let service = { running: false, obsConnected: false, phase: 'stopped', message: 'Start N8 Commentary from N8 Tray.' };
+let retryDelay = 1000;
+let retryTimer = null;
+const popups = new Set();
+
 const sameTarget = (a, b) => a && b && a.tabId === b.tabId && a.videoId === b.videoId;
 
 async function publish() {
@@ -13,49 +31,94 @@ async function publish() {
   await chrome.action.setBadgeBackgroundColor({ color: bridgeError ? '#8c4655' : '#216d51' });
   await chrome.action.setTitle({ title: 'N8 Commentary - ' + (bridgeError || service.message || 'F7 to cue') });
   await chrome.storage.session.set({ bridgeStatus: { connection, bridgeError, service } });
+  if (popups.size) {
+    const model = await buildModel();
+    for (const port of popups) {
+      try { port.postMessage({ type: 'model', model }); } catch { popups.delete(port); }
+    }
+  }
 }
+
 async function activeVideo(requireFocus = false) {
   if (requireFocus && chrome.windows) {
     const window = await chrome.windows.getLastFocused();
     if (!window?.focused) return null;
   }
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  let url; try { url = new URL(tab?.url); } catch { return null; }
+  let url;
+  try { url = new URL(tab?.url); } catch { return null; }
   const videoId = url.searchParams.get('v');
   if (url.origin !== 'https://www.youtube.com' || url.pathname !== '/watch' || !videoId) return null;
   return { tabId: tab.id, videoId, title: (tab.title || 'YouTube video').replace(/ - YouTube$/, '') };
 }
+
 async function sendToPlayer(selected, action) {
   let result;
-  try { result = await chrome.tabs.sendMessage(selected.tabId, { action, videoId: selected.videoId }, { frameId: 0 }); }
-  catch { throw new Error('YouTube tab unavailable. Reload it, then press F7 to cue.'); }
+  try {
+    result = await chrome.tabs.sendMessage(selected.tabId, { action, videoId: selected.videoId }, { frameId: 0 });
+  } catch {
+    throw new Error('YouTube tab unavailable. Reload it, then press F7 to cue.');
+  }
   if (!result || typeof result.playing !== 'boolean') throw new Error(result?.error || 'YouTube did not confirm playback.');
   if (result.error) throw new Error(result.error);
   return result;
 }
+
+function scheduleReconnect() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => { retryTimer = null; ensureConnected(); }, retryDelay);
+  retryDelay = Math.min(MAX_RETRY_MS, retryDelay * 2);
+  // Survives this worker being stopped while no port keeps it alive.
+  chrome.alarms?.create(RETRY_ALARM, { delayInMinutes: 1 });
+}
+
+function ensureConnected() {
+  if (!bridge) void connectBridge().catch(() => {});
+}
+
 function connectBridge() {
   if (bridge) return bridgeReady;
-  const port = chrome.runtime.connectNative('com.n8tray.commentary');
+  let port;
+  try {
+    port = chrome.runtime.connectNative(HOST);
+  } catch (error) {
+    bridgeError = 'Desktop bridge unavailable: ' + error.message;
+    void publish();
+    scheduleReconnect();
+    return Promise.reject(error);
+  }
   bridge = port;
   let resolve, reject;
   bridgeReady = new Promise((yes, no) => { resolve = yes; reject = no; });
   const promise = bridgeReady;
-  const timer = setTimeout(() => { disconnected('Desktop bridge did not respond. Start or repair Commentary.'); port.disconnect(); }, 5000);
   function disconnected(reason) {
     if (bridge !== port) return;
-    clearTimeout(timer); bridge = undefined; bridgeReady = undefined; target = null; pendingCueTarget = null;
-    connection = 'disarmed'; bridgeError = reason || bridgeError || '';
-    service = { running: false, obsConnected: false, phase: 'stopped', message: bridgeError || 'Start N8 Commentary from your tray.' };
-    retryAfter = Date.now() + 3000; reject(new Error(service.message)); void publish();
+    bridge = null;
+    bridgeReady = null;
+    target = null;
+    pendingCueTarget = null;
+    connection = 'disarmed';
+    bridgeError = reason || '';
+    service = { running: false, obsConnected: false, phase: 'stopped', message: bridgeError || 'Start N8 Commentary from N8 Tray.' };
+    reject(new Error(service.message));
+    void publish();
+    scheduleReconnect();
   }
-  port.onDisconnect.addListener(() => disconnected(chrome.runtime.lastError?.message));
+  port.onDisconnect.addListener(() => {
+    const message = chrome.runtime.lastError?.message || '';
+    disconnected(/not found|forbidden|not allowed/i.test(message) ? 'Desktop bridge not installed for this extension. Run install.ps1 in n8commentary.' : message);
+  });
   port.onMessage.addListener(async message => {
     if (bridge !== port) return;
     if (message.type === 'ready') {
       if (message.protocolVersion !== PROTOCOL_VERSION) { disconnected('Desktop/extension versions do not match. Repair Commentary.'); port.disconnect(); return; }
-      clearTimeout(timer); bridgeError = ''; service.running = true; resolve(port);
+      retryDelay = 1000;
+      chrome.alarms?.clear(RETRY_ALARM);
+      bridgeError = '';
+      service.running = true;
+      resolve(port);
     } else if (message.type === 'status') {
-      service = { ...message, running: !['stopped', 'stopping'].includes(message.state), phase: message.phase || message.state };
+      service = { ...message, running: !['stopped', 'stopping', 'error'].includes(message.state) || (message.state === 'error' && message.browserConnected !== false), phase: message.phase || message.state };
       bridgeError = message.error || '';
       target = message.target || null;
       if ((message.cueValid && sameTarget(message.target, pendingCueTarget)) || (!message.busy && !message.target)) pendingCueTarget = null;
@@ -74,45 +137,63 @@ function connectBridge() {
           if (!['status', 'pause', 'play'].includes(message.action)) throw new Error('Unsupported player command.');
           result = await sendToPlayer(message.target, message.action);
         }
-      } catch (error) { result = { error: error.message }; }
+      } catch (error) {
+        result = { error: error.message };
+      }
       if (bridge === port) port.postMessage({ type: 'result', id: message.id, result });
     }
   });
+  // The host answers "ready" only once Commentary runs; until then its
+  // status says it is waiting (not a failure). A previous error stays until
+  // the host reports something newer.
   port.postMessage({ type: 'hello', protocolVersion: PROTOCOL_VERSION });
   return promise;
 }
-async function handleRequest({ action }) {
-  if (action === 'ui' || action === 'popupOpen') {
-    if (!bridge && Date.now() >= retryAfter) void connectBridge().catch(() => {});
-    let playback, playbackError;
-    if (target) {
-      try { playback = await sendToPlayer(target, 'status'); }
-      catch (error) {
-        playbackError = error.message;
-        if (bridge && service.running && service.cueValid) bridge.postMessage({ type: 'invalidate', error: playbackError });
-      }
+
+// The popup's model: the service's status plus what only the browser knows
+// (the cued video's playback, whether the active tab can be cued).
+async function buildModel() {
+  let playback, playbackError;
+  if (target) {
+    try {
+      playback = await sendToPlayer(target, 'status');
+    } catch (error) {
+      playbackError = error.message;
+      if (bridge && service.running && service.cueValid) bridge.postMessage({ type: 'invalidate', error: playbackError });
     }
-    const candidate = await activeVideo();
-    return { target, playback, playbackError, connection, bridgeError, service,
-      canSelect: Boolean(candidate), activeIsSelected: Boolean(sameTarget(candidate, target)), bridgeConnected: Boolean(bridge && service.running) };
   }
-  if (action === 'cue' || action === 'select' || action === 'arm') {
+  const candidate = await activeVideo();
+  return {
+    target, playback, playbackError, connection, bridgeError, service,
+    canSelect: Boolean(candidate), activeIsSelected: Boolean(sameTarget(candidate, target)),
+    bridgeConnected: Boolean(bridge && service.running)
+  };
+}
+
+async function handleRequest({ action }) {
+  if (action === 'ui') { ensureConnected(); return buildModel(); }
+  if (action === 'cue') {
     const candidate = await activeVideo(true);
     if (!candidate) throw new Error('Open a YouTube video to cue it.');
     await sendToPlayer(candidate, 'status');
     const port = await connectBridge();
     pendingCueTarget = candidate;
     port.postMessage({ type: 'cue', target: candidate });
-    return { text: 'Cueing video…' };
+    return {};
   }
   if (action === 'disarm') {
-    const port = await connectBridge(); port.postMessage({ type: 'disarm' });
-    return { text: 'F8 disabled. Press F7 to cue again.' };
+    const port = await connectBridge();
+    port.postMessage({ type: 'disarm' });
+    return {};
   }
   if (action === 'reconnect') {
-    retryAfter = 0;
-    const port = await connectBridge(); port.postMessage({ type: 'status' });
-    return { text: 'Connection checked. Press F7 if a new cue is needed.' };
+    retryDelay = 1000;
+    if (bridge) {
+      bridge.postMessage({ type: 'status' });
+    } else {
+      await connectBridge();
+    }
+    return {};
   }
   if (action === 'goToVideo') {
     if (!target) throw new Error('No cued video.');
@@ -121,21 +202,44 @@ async function handleRequest({ action }) {
     await chrome.windows.update(tab.windowId, { focused: true });
     return {};
   }
-  if (action === 'toggle') { const port = await connectBridge(); port.postMessage({ type: 'toggle' }); return {}; }
+  if (action === 'toggle') {
+    const port = await connectBridge();
+    port.postMessage({ type: 'toggle' });
+    return {};
+  }
   if (!['status', 'pause', 'play'].includes(action)) throw new Error('Unknown action.');
   if (!target) throw new Error('Press F7 to cue a video first.');
-  return sendToPlayer(target, action);
+  const result = await sendToPlayer(target, action);
+  void publish();
+  return result;
 }
+
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
   if (sender.url !== chrome.runtime.getURL('popup.html')) return false;
   handleRequest(request).then(respond, error => respond({ error: error.message }));
   return true;
 });
+
+chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== 'popup' || port.sender?.url !== chrome.runtime.getURL('popup.html')) { port.disconnect(); return; }
+  popups.add(port);
+  port.onDisconnect.addListener(() => popups.delete(port));
+  ensureConnected();
+  void buildModel().then(model => port.postMessage({ type: 'model', model }));
+});
+
 chrome.tabs.onRemoved.addListener(tabId => {
   if (target?.tabId === tabId && bridge) bridge.postMessage({ type: 'invalidate', error: 'Cued tab closed. Press F7 on another video.' });
 });
+
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (target?.tabId === tabId && (change.url || change.status === 'loading') && bridge) {
     bridge.postMessage({ type: 'invalidate', error: 'Video page changed. Press F7 to cue again.' });
   }
 });
+
+chrome.runtime.onStartup?.addListener(ensureConnected);
+chrome.runtime.onInstalled?.addListener(ensureConnected);
+chrome.alarms?.onAlarm.addListener(alarm => { if (alarm.name === RETRY_ALARM) ensureConnected(); });
+// The worker itself (re)started: connect now.
+ensureConnected();

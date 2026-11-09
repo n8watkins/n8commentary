@@ -162,7 +162,9 @@ test("authenticated desktop service and adapter cue, toggle, reject wrong roles,
     assert.equal(state.target, null);
     assert.equal(run.service.exitCode, 0, run.errors);
     assert.equal(run.errors, "");
-    await until(() => host.exitCode !== null);
+    // The host stays for Chrome and reports that Commentary stopped.
+    await until(() => messages.some(m => m.type === "status" && /Start N8 Commentary/.test(m.message || "")));
+    assert.equal(host.exitCode, null);
   } finally {
     second?.destroy();
     if (host && host.exitCode === null) { host.kill(); await new Promise(resolve => host.once("close", resolve)); }
@@ -263,6 +265,30 @@ test("a crash is logged with its reason, and stale temporary state files are rem
     assert.match(log, /Crash \(uncaught exception\): Error: stub OBS crash/);
     assert.equal(fs.existsSync(path.join(run.temp, "runtime", stale)), false);
   } finally {
+    await run.cleanup();
+  }
+});
+
+test("the native host waits while Commentary is stopped and attaches again when it starts", { ...windowsOnly, timeout: 30000 }, async () => {
+  const run = startService();
+  let host, second;
+  try {
+    await run.ready();
+    host = spawn(process.execPath, [path.join(run.temp, "host.cjs")], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const messages = [];
+    host.stdout.on("data", nativeDecoder(message => messages.push(message), error => { throw error; }));
+    host.stdin.write(nativeFrame({ type: "hello", protocolVersion: 2 }));
+    await until(() => messages.filter(m => m.type === "ready").length === 1);
+    await run.control({ action: "stop", reason: "requested" });
+    await until(() => run.service.exitCode !== null);
+    await until(() => messages.some(m => m.type === "status" && m.state === "stopped" && /Start N8 Commentary/.test(m.message)));
+    assert.equal(host.exitCode, null, "the host keeps the Chrome port open");
+    // Commentary starts again: the host attaches within its 2 s check.
+    second = spawn(process.execPath, [path.join(run.temp, "service.cjs"), String(process.pid)], { windowsHide: true, stdio: ["pipe", "ignore", "pipe"] });
+    await until(() => messages.filter(m => m.type === "ready").length === 2, 10000);
+    assert.ok(messages.slice(-3).some(m => m.type === "status" && m.browserConnected));
+  } finally {
+    for (const child of [host, second]) if (child && child.exitCode === null) { child.kill(); await new Promise(resolve => child.once("close", resolve)); }
     await run.cleanup();
   }
 });
