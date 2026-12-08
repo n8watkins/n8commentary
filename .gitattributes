@@ -1,0 +1,19 @@
+# Store text with LF everywhere; Windows PowerShell 5.1, Node and csc all read LF.
+# Without this, Windows Git (core.autocrlf=true) and WSL Git disagree about
+# the same working tree and edits leave mixed line endings behind.
+* text=auto eol=lf
+
+# cmd.exe needs CRLF in batch files.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never convert or diff.
+*.png binary
+*.ico binary
+*.jpg binary
+*.gif binary
+*.wav binary
+*.mp3 binary
+*.exe binary
+*.dll binary
+*.zip binary

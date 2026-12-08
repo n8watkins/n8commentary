@@ -1,4 +1,4 @@
-# The N8 Hotkeys and N8 Commentary app icons: each is its own, holds every size
+# The N8 Commentary app icon: holds every size
 # the readers ask for, and matches what tools\icons\build-app-icons.py makes.
 BeforeAll {
     $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -26,8 +26,7 @@ BeforeAll {
 
 Describe "App icons" {
     $cases = @(
-        @{ Name = 'N8 Hotkeys'; Path = 'n8hotkeys\config\n8hotkeys.ico' },
-        @{ Name = 'N8 Commentary'; Path = 'n8commentary\config\n8commentary.ico' }
+        @{ Name = 'N8 Commentary'; Path = 'config\n8commentary.ico' }
     )
     It "<Name> icon holds every size, BMP up to 64 px and PNG at 256 px, in a small file" -ForEach $cases {
         $icon = Get-N8IconEntries $Path
@@ -38,9 +37,6 @@ Describe "App icons" {
             $entry.Format | Should -Be $(if ($entry.Size -eq 256) { 'png' } else { 'bmp' })
         }
         $icon.Length | Should -BeLessThan (256 * 1024)
-    }
-    It "the two apps do not share an icon" {
-        (Get-N8IconEntries 'n8hotkeys\config\n8hotkeys.ico').Hash | Should -Not -Be (Get-N8IconEntries 'n8commentary\config\n8commentary.ico').Hash
     }
     It "the committed icons and SVG sources match the generator" {
         $python = Get-Command python3, python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
