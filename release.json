@@ -1,6 +1,6 @@
 {
-  "desktopVersion": "0.10.1",
-  "extensionVersion": "0.10.1",
+  "desktopVersion": "0.11.0",
+  "extensionVersion": "0.11.0",
   "extensionId": "ggmcpgmebandljdfobaooadpmmeodnpp",
   "protocolVersion": 2,
   "minimumNodeMajor": 22,
@@ -23,7 +23,6 @@
     "packaging.ps1",
     "release.json",
     "README.md",
-    "modular.json",
     "start-n8commentary.bat",
     "config/settings.example.json",
     "config/n8commentary.ico",

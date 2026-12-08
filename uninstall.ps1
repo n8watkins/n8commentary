@@ -1,11 +1,11 @@
 # Unregisters N8 Commentary's Chrome native messaging host and removes the
-# launcher that install.ps1 built in native\, and N8 Tray's manifest for this
+# launcher that install.ps1 built in native\, and Traybay's manifest for this
 # folder. Synchronous; prints what it did.
 # The checkout, its settings, OBS and the Chrome extension are left alone.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'packaging.ps1')
 $root = $PSScriptRoot
-$key = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.n8tray.commentary'
+$key = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\dev.n8builds.commentary'
 $native = Join-Path $root 'native'
 $ours = @(([IO.Path]::GetFullPath($native).TrimEnd('\') + '\'), ([IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'N8Commentary')).TrimEnd('\') + '\'))
 
@@ -21,6 +21,10 @@ if (Test-Path -LiteralPath $key) {
     Write-Output 'No Chrome native host was registered.'
 }
 
+# The old registration (contract 2 era), if a previous release left it; removed
+# with the cleanup in packaging.ps1 in the first release after Traybay R2.
+Remove-CommentaryOldNativeHost
+
 if (Test-Path -LiteralPath $native) {
     $left = @()
     foreach ($file in @(Get-ChildItem -LiteralPath $native -File)) {
@@ -30,15 +34,15 @@ if (Test-Path -LiteralPath $native) {
     else { Remove-Item -LiteralPath $native; Write-Output "Removed $native." }
 }
 
-# N8 Tray's manifest, only when it points at this folder.
+# Traybay's manifest, only when it points at this folder.
 $trayManifest = Join-Path (Get-CommentaryModulesFolder) 'n8commentary.json'
 if (Test-Path -LiteralPath $trayManifest) {
     $installed = $null
     try { $installed = [string](Get-Content -Raw -LiteralPath $trayManifest | ConvertFrom-Json).installDir } catch { $installed = $null }
     if ($installed -and [IO.Path]::GetFullPath($installed).TrimEnd('\') -eq [IO.Path]::GetFullPath($root).TrimEnd('\')) {
         Remove-Item -LiteralPath $trayManifest
-        Write-Output "Removed N8 Tray's manifest ($trayManifest)."
+        Write-Output "Removed Traybay's manifest ($trayManifest)."
     } else {
-        Write-Output "N8 Tray's manifest belongs to another Commentary folder ($installed); left alone."
+        Write-Output "Traybay's manifest belongs to another Commentary folder ($installed); left alone."
     }
 }

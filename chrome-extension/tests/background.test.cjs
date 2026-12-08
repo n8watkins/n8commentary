@@ -171,7 +171,7 @@ test('error overrides armed flag and clears green badge', async () => {
 
 test('a waiting host (Commentary stopped) is not an error', async () => {
   const f = fixture();
-  await f.port().message({ type: 'status', protocolVersion: 2, state: 'stopped', running: false, error: '', message: 'Start N8 Commentary from N8 Tray.' });
+  await f.port().message({ type: 'status', protocolVersion: 2, state: 'stopped', running: false, error: '', message: 'Start N8 Commentary from Traybay.' });
   const ui = await f.call('ui');
   assert.equal(ui.bridgeError, '');
   assert.equal(ui.bridgeConnected, false);

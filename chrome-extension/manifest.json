@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "N8 Commentary Playback",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Pauses, plays and cues the focused YouTube video for N8 Commentary's F7/F8 keys.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyd+h6mP4MHM4BYVydm4p4hBgX29FvqsXkcEftsiaOst2gVpCOt52+BPJbfrc8mjytohJwPENAw+u9gH16fMJUhSXgz5TsByN45beaVXQVc1vLeBd52kMhoUJelEqumul7gBHh+NWfFJT80Zn6qjSBD7ZVklzx8xGErRlOtvui9kftDCUDbLWRzCnbkAotAVhyAwmuY60JiYay+gfwOzoFzUSnpCZXLgvhiV6K8YcIU22roYfysffPdigrzbdw4ndE0GwvAzTxA/Bct2xuE1qLbL1/aGsfRzzkMTKLRRboRfrHOqhKuhYYMXi1y6IBYEoBozpvkaQZTQFbpc6mqfmKwIDAQAB",
   "permissions": [

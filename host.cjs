@@ -37,7 +37,7 @@ function waitForController() {
   if (ended) return;
   if (!waitingSent) {
     waitingSent = true;
-    send({ type: "status", protocolVersion, state: "stopped", phase: "stopped", running: false, armed: false, obsConnected: false, browserConnected: false, error: "", message: "Start N8 Commentary from N8 Tray." });
+    send({ type: "status", protocolVersion, state: "stopped", phase: "stopped", running: false, armed: false, obsConnected: false, browserConnected: false, error: "", message: "Start N8 Commentary from Traybay." });
   }
   clearTimeout(waitTimer);
   waitTimer = setTimeout(attach, WAIT_MS);

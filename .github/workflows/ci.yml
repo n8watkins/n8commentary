@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Windows PowerShell 5.1 checks and Traybay contract
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Text check (no em dash, no old product name outside the cleanup code)
+        run: node tools/check-text.mjs
+
+      - name: Secret check
+        run: node tools/check-secrets.cjs
+
+      - name: Install Pester 5 and PSScriptAnalyzer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force | Out-Null
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+
+      - name: Parse, lint, JSON, Node unit tests, native launcher compile and Pester packaging tests
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          .\tools\ci.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Cache the conformance kit
+        id: kit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/traybay-contract.exe
+            ~/.cargo/bin/traybay-fake-module.exe
+          key: traybay-conformance-v0.8.0-${{ runner.os }}
+
+      - name: Install the conformance kit (traybay v0.8.0)
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/n8watkins/traybay --tag v0.8.0 traybay-conformance
+
+      # The probe makes its own stand-in obs64.exe, so no OBS is needed.
+      - name: N8 Commentary against the test tray
+        shell: powershell
+        run: .\tools\probe-commentary.ps1 -Contract "$env:USERPROFILE\.cargo\bin\traybay-contract.exe"
