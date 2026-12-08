@@ -1,15 +1,16 @@
-# Contract conformance for N8 Commentary, the way N8 Tray sees it:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\probe-commentary.ps1 [-Contract <path to n8tray-contract.exe>]
+# Contract conformance for N8 Commentary, the way Traybay sees it:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\probe-commentary.ps1 [-Contract <path to traybay-contract.exe>]
 #
-# Copies Commentary's release files to a scratch folder, installs its N8 Tray
-# manifest into a scratch modules folder (N8TRAY_MODULES_DIR) and validates it
-# with `n8tray-contract check`, then starts it against the conformance kit's
-# test tray in a scratch runtime folder (N8TRAY_RUN_DIR), with a stand-in
-# obs64.exe, and runs `n8tray-contract probe`. Finally it checks that the test
+# Copies Commentary's release files to a scratch folder, installs its Traybay
+# manifest into a scratch modules folder (TRAYBAY_MODULES_DIR) and validates it
+# with `traybay-contract check`, then starts it against the conformance kit's
+# test tray in a scratch runtime folder (TRAYBAY_RUN_DIR), with a stand-in
+# obs64.exe, and runs `traybay-contract probe`. It also checks that install.ps1
+# removes a contract 2 manifest from a scratch copy of the old modules folder. Finally it checks that the test
 # tray's lease hid the icon and that `-Stop` stops Commentary gracefully.
 # Nothing outside the scratch folder is touched; it refuses to run while a
 # Commentary is already running (they share one named mutex).
-param([string]$Contract = 'n8tray-contract')
+param([string]$Contract = 'traybay-contract')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $repo 'packaging.ps1')
@@ -35,8 +36,8 @@ $runDir = Join-Path $work 'run'
 $modules = Join-Path $work 'modules'
 $null = New-Item -ItemType Directory -Force -Path $work
 $release = Copy-CommentaryPayload $repo $app
-$env:N8TRAY_RUN_DIR = $runDir
-$env:N8TRAY_MODULES_DIR = $modules
+$env:TRAYBAY_RUN_DIR = $runDir
+$env:TRAYBAY_MODULES_DIR = $modules
 $failures = New-Object System.Collections.Generic.List[string]
 $hostTray = $null; $commentary = $null; $obs = $null
 
@@ -46,9 +47,26 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'install.ps1 failed' }
     $manifest = Join-Path $modules 'n8commentary.json'
 
-    Write-Output '== n8tray-contract check'
+    Write-Output '== traybay-contract check'
     & $Contract check $manifest
     if ($LASTEXITCODE -ne 0) { $failures.Add('check: the manifest is not valid') }
+    if ((Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json).contract -ne 3) { $failures.Add('manifest: contract is not 3') }
+
+    Write-Output '== install.ps1 removes the contract 2 manifest from the old modules folder'
+    # A scratch LOCALAPPDATA with an old manifest in it; the real folders and the registry are never touched.
+    $fakeLocal = Join-Path $work 'localappdata'
+    $oldFolder = Join-Path $fakeLocal 'N8Tray\modules'
+    $null = New-Item -ItemType Directory -Force -Path $oldFolder
+    Set-Content -LiteralPath (Join-Path $oldFolder 'n8commentary.json') -Value '{"contract":2}'
+    $savedLocal = $env:LOCALAPPDATA; $savedModules = $env:TRAYBAY_MODULES_DIR
+    try {
+        $env:LOCALAPPDATA = $fakeLocal; $env:TRAYBAY_MODULES_DIR = $null
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app 'install.ps1') -NoRegister
+        $installExit = $LASTEXITCODE
+    } finally { $env:LOCALAPPDATA = $savedLocal; $env:TRAYBAY_MODULES_DIR = $savedModules }
+    if ($installExit -ne 0) { $failures.Add('migration: install.ps1 failed with the default folders') }
+    if (Test-Path -LiteralPath (Join-Path $oldFolder 'n8commentary.json')) { $failures.Add('migration: the contract 2 manifest is still in the old folder') }
+    if (-not (Test-Path -LiteralPath (Join-Path $fakeLocal 'Traybay\modules\n8commentary.json'))) { $failures.Add('migration: the manifest is not in the Traybay modules folder') }
 
     # A stand-in OBS: a windowless program named obs64.exe that waits.
     $obsFolder = Join-Path $work 'obs'
@@ -70,7 +88,7 @@ try {
     Start-Sleep -Seconds 6
     Get-Content -Raw -LiteralPath $statusPath
 
-    Write-Output '== n8tray-contract probe'
+    Write-Output '== traybay-contract probe'
     & $Contract probe $manifest --run-dir $runDir
     if ($LASTEXITCODE -ne 0) { $failures.Add('probe: a check failed') }
 

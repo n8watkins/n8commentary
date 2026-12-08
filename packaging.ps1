@@ -63,20 +63,21 @@ function Move-CommentaryOldInstall {
     Write-Output "Moved the old installed copy to the Recycle Bin: $OldRoot"
 }
 
-# ---- N8 Tray contract v2 manifest ----
-# The modules folder: N8TRAY_MODULES_DIR (tests), else %LOCALAPPDATA%\N8Tray\modules.
+# ---- Traybay contract 3 manifest ----
+# The modules folder: TRAYBAY_MODULES_DIR (tests), else %LOCALAPPDATA%\Traybay\modules.
 function Get-CommentaryModulesFolder {
-    if ($env:N8TRAY_MODULES_DIR) { return $env:N8TRAY_MODULES_DIR }
-    return Join-Path $env:LOCALAPPDATA 'N8Tray\modules'
+    if ($env:TRAYBAY_MODULES_DIR) { return $env:TRAYBAY_MODULES_DIR }
+    return Join-Path $env:LOCALAPPDATA 'Traybay\modules'
 }
 
-# The manifest N8 Tray reads (spec/contract-v2.md in github.com/n8watkins/n8tray):
+# The manifest Traybay reads (spec/contract-v3.md in github.com/n8watkins/traybay):
 # a file-status app run by Windows PowerShell, stopped through -Stop (its named
-# event), with its own tray icon that hides while N8 Tray hosts it.
+# event), with its own tray icon that hides while Traybay hosts it.
 function New-CommentaryManifest {
     param([string]$Root, [string]$Version)
     return [ordered]@{
-        contract = 2
+        '$schema' = 'https://raw.githubusercontent.com/n8watkins/traybay/main/spec/schema/manifest.schema.json'
+        contract = 3
         id = 'n8commentary'
         name = 'N8 Commentary'
         version = $Version
@@ -118,4 +119,44 @@ function Install-CommentaryManifest {
     [IO.File]::WriteAllText($temporary, ((New-CommentaryManifest -Root $Root -Version $Version) | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
     Move-Item -LiteralPath $temporary -Destination $path -Force
     return $path
+}
+
+# ---- Contract 2 and old native host cleanup ----
+# Both functions below exist only to retire what Commentary 0.10.1 and earlier
+# wrote under Traybay's old name. Delete them, their calls in install.ps1 and
+# uninstall.ps1, their tests and their allowance in scripts\check-text.mjs in
+# Commentary's first release after Traybay R2.
+
+# Removes the contract 2 manifest (%LOCALAPPDATA%\N8Tray\modules\n8commentary.json).
+# Returns its path when it removed one.
+function Remove-CommentaryContract2Manifest {
+    param([string]$OldModulesFolder = (Join-Path $env:LOCALAPPDATA 'N8Tray\modules'))
+    $old = Join-Path $OldModulesFolder 'n8commentary.json'
+    if (Test-Path -LiteralPath $old -PathType Leaf) {
+        Remove-Item -LiteralPath $old
+        return $old
+    }
+}
+
+# Removes the old Chrome native messaging host registration (the registry key
+# named com.n8tray.commentary) and the old native host file it pointed at, when
+# that file still carries the old host name and is not $KeepManifest (the new
+# host file this folder just wrote). Returns what it removed, as text lines.
+function Remove-CommentaryOldNativeHost {
+    param(
+        [string]$Key = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.n8tray.commentary',
+        [string]$KeepManifest
+    )
+    if (-not (Test-Path -LiteralPath $Key)) { return }
+    $registered = [string](Get-Item -LiteralPath $Key).GetValue('')
+    Remove-Item -LiteralPath $Key
+    "Removed the old Chrome native host registration ($Key)."
+    if (-not $registered -or -not (Test-Path -LiteralPath $registered -PathType Leaf)) { return }
+    if ($KeepManifest -and [IO.Path]::GetFullPath($registered) -eq [IO.Path]::GetFullPath($KeepManifest)) { return }
+    $name = $null
+    try { $name = [string](Get-Content -Raw -LiteralPath $registered | ConvertFrom-Json).name } catch { $name = $null }
+    if ($name -eq 'com.n8tray.commentary') {
+        Remove-Item -LiteralPath $registered
+        "Removed the old native host file ($registered)."
+    }
 }

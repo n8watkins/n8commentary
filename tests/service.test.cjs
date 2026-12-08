@@ -120,7 +120,7 @@ test("authenticated desktop service and adapter cue, toggle, reject wrong roles,
     host.stdin.write(nativeFrame({ type: "hello", protocolVersion: 2 }));
     await until(() => messages.some(m => m.type === "ready"));
     await until(() => messages.some(m => m.type === "status" && !m.armed && m.browserConnected));
-    // The native host names its pid, so N8 Tray can say what it uses (under Chrome).
+    // The native host names its pid, so Traybay can say what it uses (under Chrome).
     assert.equal(messages.filter(m => m.type === "status" && m.browserConnected).at(-1).hostPid, host.pid);
     host.stdin.write(nativeFrame({ type: "cue", target: { tabId: 1, videoId: "fixture" } }));
     await until(() => messages.some(m => m.state === "arming"));

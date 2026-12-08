@@ -1,15 +1,15 @@
 ﻿# N8 Commentary desktop supervisor
-# Version: 0.10.1
+# Version: 0.11.0
 #
 # Starts OBS if needed (minimized, never recording or streaming), protects
 # runtime\, starts the Node controller (service.cjs) and hands the rest to
 # the compiled N8CommentaryWindow (supervisor.cs): F7/F8, the controller
-# link, OBS and controller exit, the stop and mode requests from N8 Tray,
-# and the standalone tray icon. For N8 Tray (contract v2, contract.cs) it
+# link, OBS and controller exit, the stop and mode requests from Traybay,
+# and the standalone tray icon. For Traybay (contract 3, contract.cs) it
 # writes its status file and follows the host lease, every 5 s.
 #
-#   n8commentary.ps1            start (the tray icon shows unless N8 Tray hosts it)
-#   n8commentary.ps1 -NoTray    start managed by N8 Tray, without the icon
+#   n8commentary.ps1            start (the tray icon shows unless Traybay hosts it)
+#   n8commentary.ps1 -NoTray    start managed by Traybay, without the icon
 #   n8commentary.ps1 -Stop      ask the running Commentary to stop; exit 0 once it has
 #   n8commentary.ps1 -Restart   stop, then start again (keeps -NoTray when given)
 #   n8commentary.ps1 -OpenObs   bring OBS's window forward; exit 1 when there is none
@@ -23,7 +23,7 @@ $runtime = Join-Path $root 'runtime'
 $logDirectory = Join-Path $root 'logs'
 $null = New-Item -ItemType Directory -Force -Path $runtime, $logDirectory
 $statePath = Join-Path $runtime 'state.json'
-$commentaryVersion = '0.10.1'
+$commentaryVersion = '0.11.0'
 $logPath = Join-Path $logDirectory 'n8commentary.log'
 
 function Write-CommentaryLog {

@@ -33,7 +33,7 @@ function statusLabel(m, service) {
 }
 
 function helpText(m, service, key) {
-  if (!m.bridgeConnected) return 'Start N8 Commentary from N8 Tray. This popup connects by itself.';
+  if (!m.bridgeConnected) return 'Start N8 Commentary from Traybay. This popup connects by itself.';
   if (!service.obsConnected) return 'Waiting for the OBS WebSocket server.';
   if (service.busy) return 'OBS is switching scenes.';
   if (service.armed) return service.nextAction;

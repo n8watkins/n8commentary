@@ -4,7 +4,7 @@
 // with its own 256-bit token from runtime\endpoint.json: the supervisor
 // (n8commentary.ps1, one persistent connection that sends key presses and
 // receives every status change) and the Chrome native host (host.cjs).
-// Status is written to runtime\state.json only when it changes, for N8 Tray.
+// Status is written to runtime\state.json only when it changes, for Traybay.
 const fs = require("node:fs");
 const path = require("node:path");
 const net = require("node:net");
@@ -79,10 +79,10 @@ const pipeName = getPipeName() + "-" + randomBytes(12).toString("hex");
 const supervisorToken = randomBytes(32).toString("hex");
 const browserToken = randomBytes(32).toString("hex");
 let browser = null;
-// The native host's pid (Chrome starts it), so N8 Tray can say what it uses.
+// The native host's pid (Chrome starts it), so Traybay can say what it uses.
 let hostPid = 0;
 let supervisor = null;
-// Started (or adopted) by N8 Tray with -NoTray: N8 Tray may force-stop it.
+// Started (or adopted) by Traybay with -NoTray: Traybay may force-stop it.
 let managed = process.env.N8_COMMENTARY_MANAGED === "1";
 let shuttingDown = false;
 const pending = new Map();
@@ -92,7 +92,7 @@ function write(socket, message) {
   if (socket && !socket.destroyed && socket.writable) socket.write(JSON.stringify(message) + "\n");
 }
 
-// Windows refuses to replace a file another process has open (N8 Tray reads
+// Windows refuses to replace a file another process has open (Traybay reads
 // state.json), so the rename is retried briefly. If it still fails the
 // write is retried shortly after; a newer status replaces it anyway.
 const sleepBuffer = new Int32Array(new SharedArrayBuffer(4));

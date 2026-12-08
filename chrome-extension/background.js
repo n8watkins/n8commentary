@@ -8,7 +8,7 @@
 // (1 s doubling to 60 s) and a one-minute alarm as a backstop.
 // The popup is a view: it receives the model over a port on every change.
 const PROTOCOL_VERSION = 2;
-const HOST = 'com.n8tray.commentary';
+const HOST = 'dev.n8builds.commentary';
 const RETRY_ALARM = 'n8-reconnect';
 const MAX_RETRY_MS = 60000;
 
@@ -18,7 +18,7 @@ let pendingCueTarget = null;
 let target = null;
 let connection = 'disarmed';
 let bridgeError = '';
-let service = { running: false, obsConnected: false, phase: 'stopped', message: 'Start N8 Commentary from N8 Tray.' };
+let service = { running: false, obsConnected: false, phase: 'stopped', message: 'Start N8 Commentary from Traybay.' };
 let retryDelay = 1000;
 let retryTimer = null;
 const popups = new Set();
@@ -101,7 +101,7 @@ function connectBridge() {
     pendingCueTarget = null;
     connection = 'disarmed';
     bridgeError = reason || '';
-    service = { running: false, obsConnected: false, phase: 'stopped', message: bridgeError || 'Start N8 Commentary from N8 Tray.' };
+    service = { running: false, obsConnected: false, phase: 'stopped', message: bridgeError || 'Start N8 Commentary from Traybay.' };
     reject(new Error(service.message));
     void publish();
     scheduleReconnect();

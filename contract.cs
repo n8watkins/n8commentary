@@ -1,14 +1,15 @@
-// N8 Tray contract v2 helpers for a file-status app (compiled with supervisor.cs).
+// Traybay contract 3 helpers for a file-status app (compiled with supervisor.cs).
 //
-// - N8Contract: the runtime folder (N8TRAY_RUN_DIR, else %LOCALAPPDATA%\N8Tray\run,
+// - N8Contract: the runtime folder (TRAYBAY_RUN_DIR, else %LOCALAPPDATA%\Traybay\run,
 //   created readable by this user and SYSTEM only), timestamps and atomic writes.
 // - N8ProcessSampler: the resources of the app's process tree (the main process and
 //   every descendant, found through parent pids with start times checked), with
 //   working set, private bytes and CPU as a share of the whole machine.
-// - N8Lease: reads the host lease (host.json) and says whether N8 Tray hosts this app,
+// - N8Lease: reads the host lease (host.json) and says whether Traybay hosts this app,
 //   so the app hides its own tray icon while it does (spec section 8.2).
 //
-// The spec is spec/contract-v2.md in github.com/n8watkins/n8tray (v0.1.0).
+// The spec is spec/contract-v3.md in github.com/n8watkins/traybay (v0.8.0).
+// The same code as Lead Scraper's contract.cs; keep them in step.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,9 +23,9 @@ using System.Web.Script.Serialization;
 
 public static class N8Contract {
     public static string RunDirectory() {
-        string overridden = Environment.GetEnvironmentVariable("N8TRAY_RUN_DIR");
+        string overridden = Environment.GetEnvironmentVariable("TRAYBAY_RUN_DIR");
         if (!string.IsNullOrEmpty(overridden)) { return overridden; }
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "N8Tray", "run");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Traybay", "run");
     }
 
     // Whoever creates the runtime folder first, host or app, makes it private.
@@ -296,6 +297,9 @@ public sealed class N8Lease {
             return false;
         }
         if (lease == null) { return false; }
+        // Contract 3 only: a lease written for another contract is no lease.
+        object contractValue;
+        if (!lease.TryGetValue("contract", out contractValue) || !(contractValue is int) || (int)contractValue != 3) { return false; }
         object hosting;
         if (lease.TryGetValue("hosting", out hosting) && hosting is object[]) {
             foreach (object entry in (object[])hosting) { if (entry is string && (string)entry == id) { listed = true; } }

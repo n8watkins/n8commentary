@@ -5,7 +5,7 @@
 // authenticated pipe connection, never on a timer. The controller pushes
 // every status change back on the same connection; registration follows
 // it. OBS and the controller are watched with Process.Exited, the stop and
-// mode requests with registered waits. One 5 s timer serves N8 Tray's
+// mode requests with registered waits. One 5 s timer serves Traybay's
 // contract: it refreshes the status file (with the resources of every process
 // Commentary owns) and reads the host lease, which decides whether the
 // standalone tray icon shows.
@@ -129,7 +129,7 @@ public class N8CommentaryWindow : Form {
     private readonly List<RegisteredWaitHandle> waits = new List<RegisteredWaitHandle>();
     private System.Windows.Forms.Timer obsStartTimer;
 
-    // ---- N8 Tray contract v2 (contract.cs) ----
+    // ---- Traybay contract 3 (contract.cs) ----
     public const string ContractId = "n8commentary";
     public string Version = "";
     private bool managed;
@@ -212,7 +212,7 @@ public class N8CommentaryWindow : Form {
         return true;
     }
 
-    // Named events from N8 Tray: stop, and managed (hide the icon) or
+    // Named events from Traybay: stop, and managed (hide the icon) or
     // standalone (show it).
     public void WatchEvents(EventWaitHandle stopEvent, EventWaitHandle managedEvent, EventWaitHandle standaloneEvent) {
         Watch(stopEvent, delegate { Stop("requested"); }, true);
@@ -274,7 +274,7 @@ public class N8CommentaryWindow : Form {
 
     // ---- standalone tray icon ----
     // Shown only when Commentary runs on its own: not with -NoTray, not while
-    // N8 Tray's mode event says it manages Commentary, and not while the host
+    // Traybay's mode event says it manages Commentary, and not while the host
     // lease lists Commentary (or, at start, while a host may still be coming).
     public void CreateTrayIcon(bool managedAtStart) {
         managed = managedAtStart;
@@ -429,11 +429,11 @@ public class N8CommentaryWindow : Form {
     public bool CueRegistered { get { return cueRegistered; } }
     public bool ToggleRegistered { get { return toggleRegistered; } }
 
-    // ---- N8 Tray contract v2 ----
+    // ---- Traybay contract 3 ----
 
     // Starts the status file and the lease: both at once, then every 5 s.
     public void StartContract(string runDirectory, string installDir) {
-        try { N8Contract.EnsureRunDirectory(runDirectory); } catch (Exception error) { Log("Could not create N8 Tray's runtime folder: " + error.Message); }
+        try { N8Contract.EnsureRunDirectory(runDirectory); } catch (Exception error) { Log("Could not create Traybay's runtime folder: " + error.Message); }
         statusPath = Path.Combine(runDirectory, ContractId + ".status.json");
         lease = new N8Lease(ContractId, runDirectory);
         sampler = new N8ProcessSampler(Process.GetCurrentProcess().Id, 5);
@@ -537,7 +537,7 @@ public class N8CommentaryWindow : Form {
 
         Process self = Process.GetCurrentProcess();
         Dictionary<string, object> document = new Dictionary<string, object>();
-        document["contract"] = 2;
+        document["contract"] = 3;
         document["id"] = ContractId;
         document["version"] = Version;
         document["updatedAt"] = N8Contract.Timestamp(DateTime.UtcNow);
@@ -559,7 +559,7 @@ public class N8CommentaryWindow : Form {
             if (state != lastContractState) { Log("Contract state: " + state); lastContractState = state; }
             N8Contract.WriteAtomic(statusPath, N8Contract.ToJson(document));
         } catch (Exception error) {
-            Log("Could not write the N8 Tray status file: " + error.Message);
+            Log("Could not write the Traybay status file: " + error.Message);
         }
     }
 

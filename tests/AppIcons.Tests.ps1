@@ -41,6 +41,10 @@ Describe "App icons" {
     It "the committed icons and SVG sources match the generator" {
         $python = Get-Command python3, python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $python) { Set-ItResult -Skipped -Because 'Python is not installed'; return }
+        # The Microsoft Store alias is a python.exe that only prints an install hint and exits 9009.
+        $works = $false
+        try { $null = & $python.Source --version 2>&1; $works = ($LASTEXITCODE -eq 0) } catch { $works = $false }
+        if (-not $works) { Set-ItResult -Skipped -Because 'Python does not run (the Microsoft Store alias)'; return }
         $output = & $python.Source (Join-Path $RepoRoot 'tools\icons\build-app-icons.py') --check
         $LASTEXITCODE | Should -Be 0 -Because ($output -join ' ')
     }
